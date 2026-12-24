@@ -1,12 +1,6 @@
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import {
-  type DocumentData,
-  type DocumentReference,
-  FieldValue,
-  getFirestore,
-  Timestamp,
-} from "firebase-admin/firestore";
+import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { defineString } from "firebase-functions/params";
 import { region } from "firebase-functions/v1";
@@ -19,6 +13,7 @@ import { isOrphaned, ORPHAN_TTL_HOURS, orphanCutoff } from "./orphans";
 import { derivedPaths, parseOriginalPath } from "./paths";
 import { renderDerivatives } from "./pipeline";
 import { normalizePresetId } from "./presets";
+import { markFailed } from "./upload-guard";
 
 // Admin SDK: inicializa uma vez por instância (module load).
 if (getApps().length === 0) {
@@ -38,16 +33,6 @@ const SAVE_DERIVED: { contentType: string; resumable: boolean } = {
   contentType: "image/webp",
   resumable: false,
 };
-
-async function markFailed(photoRef: DocumentReference<DocumentData>, err: unknown): Promise<void> {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error(`Falha ao processar foto ${photoRef.path}:`, message);
-  await photoRef.update({
-    status: "failed",
-    error: message.slice(0, 500),
-    failedAt: FieldValue.serverTimestamp(),
-  });
-}
 
 /**
  * A peça que transforma upload em foto visível (E5, AGENTS.md §4): dispara no
@@ -178,8 +163,9 @@ export const processPhotoUpload = onObjectFinalized(
     } catch (err) {
       // Sem retry automático: falha fica visível como 'failed' e o admin
       // reprocessa (E7). Distinção transitório/permanente não vale a
-      // complexidade no V1.
-      await markFailed(photoRef, err);
+      // complexidade no V1. markFailed é transacional: se uma invocação
+      // concorrente marcou 'ready' enquanto renderizávamos, o status fica.
+      await markFailed(db, photoRef, err instanceof Error ? err.message : String(err));
     }
   },
 );
