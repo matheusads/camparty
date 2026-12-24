@@ -1,12 +1,19 @@
 import type { FeedPhoto } from "../feed/feedPhotos";
+import { presetCss } from "../presets";
 import { FeedImage } from "./FeedImage";
 
-/** Grid mínimo em tempo real (E4): thumbs das fotos `ready` do evento. */
-export function PhotoGrid({ photos }: { photos: FeedPhoto[] }) {
+/**
+ * Grid do álbum (E6, §4 "UI do evento"): 3 colunas estilo perfil do
+ * Instagram, crop quadrado, lazy. O thumb é o derivado 400px SEM filtro —
+ * o CSS do preset aplica o preview ≡ render (docs/data-model.md §3.3:
+ * grid = `thumb` + CSS do preset; feed = `filtered ?? feed`).
+ */
+export function PhotoGrid({ photos, emptyHint }: { photos: FeedPhoto[]; emptyHint?: string }) {
   if (photos.length === 0) {
     return (
       <p className="hint">
-        Ainda sem fotos prontas — as primeiras do evento aparecem aqui em tempo real.
+        {emptyHint ??
+          "Ainda sem fotos prontas — as primeiras do evento aparecem aqui em tempo real."}
       </p>
     );
   }
@@ -18,8 +25,8 @@ export function PhotoGrid({ photos }: { photos: FeedPhoto[] }) {
             photoId={photo.photoId}
             path={photo.thumbPath}
             alt={`Foto por ${photo.authorName}`}
+            filterCss={presetCss(photo.presetId)}
           />
-          <figcaption className="tile-caption">📸 por {photo.authorName}</figcaption>
         </figure>
       ))}
     </div>

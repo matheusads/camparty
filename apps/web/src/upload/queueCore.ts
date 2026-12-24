@@ -21,7 +21,7 @@ export interface QueueItem {
   eventId: string;
   uid: string;
   authorName: string;
-  /** Preset escolhido no upload — 'normal' até a E7. */
+  /** Preset escolhido no upload/captura (E6) — render final na Function; troca depois é E7. */
   presetId: string;
   source: UploadSource;
   originalPath: string;

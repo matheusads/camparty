@@ -1,17 +1,24 @@
 import { type ChangeEvent, useState } from "react";
+import type { PresetId } from "../presets";
 import { ACCEPT_ATTR } from "../upload/paths";
 import type { EnqueueMeta, EnqueueResult } from "../upload/uploadQueue";
+import { PresetPicker } from "./PresetPicker";
 
 /**
- * Entrada de fotos da galeria (E4) — input multiple com HEIC nativo no
- * accept (o iPhone entrega o original sem transcode, AGENTS.md §4). A
- * câmera ao vivo é a E6; o que entra aqui segue a mesma fila.
+ * Entrada de fotos da galeria (E4/E6) — input multiple com HEIC nativo no
+ * accept (o iPhone entrega o original sem transcode, AGENTS.md §4). O
+ * preset escolhido vale para as próximas fotos (mesma escolha da câmera);
+ * tudo entra na mesma fila.
  */
 export function UploadPanel({
   meta,
+  presetId,
+  onPresetChange,
   enqueue,
 }: {
   meta: EnqueueMeta;
+  presetId: PresetId;
+  onPresetChange: (preset: PresetId) => void;
   enqueue: (files: readonly File[], meta: EnqueueMeta) => Promise<EnqueueResult>;
 }) {
   const [rejections, setRejections] = useState<EnqueueResult["rejected"]>([]);
@@ -22,13 +29,15 @@ export function UploadPanel({
     if (files.length === 0) {
       return;
     }
-    void enqueue(files, meta).then((result) => setRejections(result.rejected));
+    void enqueue(files, { ...meta, presetId, source: "gallery" }).then((result) =>
+      setRejections(result.rejected),
+    );
   };
 
   return (
     <section className="upload-panel">
       <label className="upload-label button button-primary">
-        📷 Adicionar fotos da galeria
+        🖼️ Adicionar fotos da galeria
         <input
           type="file"
           multiple
@@ -37,6 +46,10 @@ export function UploadPanel({
           onChange={onChange}
         />
       </label>
+      <div className="upload-preset">
+        <p className="upload-preset-title hint">Filtro das próximas fotos</p>
+        <PresetPicker value={presetId} onChange={onPresetChange} compact />
+      </div>
       {rejections.length > 0 && (
         <ul className="upload-rejections" role="alert">
           {rejections.map((rejection) => (
