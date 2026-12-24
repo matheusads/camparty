@@ -6,6 +6,8 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 
 ## E1 — Modelo de dados + login
 
+**Status: ✅ entregue (24/12) + revisado/endurecido** — data-model doc + rules v2 (Q1-b: eventId=slug); login Google+anônimo em produção de staging.
+
 **Fundações de dados e identidade.**
 
 - `docs/data-model.md`: collections completas (`events`, `events/{id}/members`, `photos`, `config`) com campos, tipos, status e o índice; como cada acesso casa com as rules já versionadas.
@@ -15,11 +17,15 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 
 ## E2 — Admin: criar evento e gerar o link
 
+**Status: ✅ E2a entregue (claims + env CI, revisada); 🔄 E2b (UI criar/listar/link+WhatsApp) em andamento.**
+
 - Trigger `onUserCreate` lendo `ADMIN_EMAILS` (secret do CI) e marcando custom claim `admin`.
 - Página `/admin`: criar evento (nome → slug + sufixo aleatório), listagem de eventos, link completo com botões **copiar** e **mandar no WhatsApp** (wa.me com mensagem pronta).
 - **Pronto quando:** você cria um evento pelo preview channel e o link abre no seu celular.
 
 ## E3 — Página inicial + entrar por link
+
+**Status: ✅ entregue (24/12) — verificado em emuladores + staging real.**
 
 - Home Camparty: o que é + campo pra colar/abrir link de evento.
 - Rota `/e/{slug}`: valida o link → sign-in (Google/anônimo+nome) → cria `members/{uid}` (rules comparam o slug) → entra no feed do evento.
@@ -28,11 +34,15 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 
 ## E4 — Upload do cliente (fila + feed em tempo real)
 
+**Status: 🔄 em andamento — inclui o primeiro e2e real (foto → trigger → sharp → feed ao vivo no staging).**
+
 - Fila IndexedDB + upload direto pro Storage + retry por existência + status visível ("só segura quando o upload termina").
 - Feed mínimo em tempo real (`onSnapshot`): grid com as fotos `ready` — começa vazio e se enche conforme a E5 processa.
 - **Pronto quando:** upload termina com status claro na UI e o doc `photos` criado (status `uploading`) aparece como pendente para o autor.
 
 ## E5 — Function de processamento de imagem (sharp)
+
+**Status: ✅ entregue (24/12) + hardening completo do review (lock processing, cap HEIC 80MP, ghost events, binding).**
 
 **A peça que transforma upload em foto visível** — disparada pelo Storage, gera os derivados e marca `ready` (feed e destaques só mostram `ready`).
 
@@ -42,6 +52,8 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 - **Pronto quando:** foto tirada no celular aparece no feed de outro dispositivo em segundos.
 
 ## E6 — Feed tipo perfil do Instagram + destaques
+
+**Status: ⏳ na fila — dispara assim que a E4 pousar (precisa do listener e de uploads reais).**
 
 - Header do evento (nome, data, stats X fotos · Y fotógrafos), toggle **Grade/Feed**, **destaques por fotógrafo** (círculo com inicial do nome), "Meu rolo", "📸 por {nome}".
 - UI de upload final: **galeria** + **câmera ao vivo** com filtro CSS no preview do vídeo.
