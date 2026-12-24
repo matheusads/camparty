@@ -20,11 +20,12 @@
 1. Criar o projeto com ID bem escolhido (imutável, namespace global do `.web.app`).
 2. Upgrade para **Blaze** + alertas de orçamento em US$ 1 / 5 / 10.
 3. Firestore (us-central1), Cloud Storage default (us-central1), Hosting.
-4. Auth: habilitar **Google + Anonymous**; consent screen em produção + página estática de privacy policy no Hosting; `authDomain` = `<pid>.web.app`.
-5. Storage: confirmar soft delete (default) e ativar object versioning.
-6. Functions: região us-central1 em `firebase.json`; env `ADMIN_EMAILS` via secret (nunca no repo público).
-7. CI: service account para deploy de Hosting/channels + secrets no GitHub.
-8. Segundo bucket (backup) + scheduled function de sync diário.
+4. Auth: habilitar **Google + Anonymous**; consent screen em produção + privacy policy no Hosting; `authDomain` = `<pid>.web.app`. **Após habilitar o Google: adicionar a redirect URI no OAuth client** (console GCP, APIs & Services, Credentials, "Web client (auto created)", Authorized redirect URIs): `https://<pid>.web.app/__/auth/handler` — o client auto-provisionado só autoriza o `firebaseapp.com`, e nosso authDomain é o `.web.app` (§4); sem isso, login Google falha com `400: redirect_uri_mismatch`.
+5. **Conceder a conexão cross-service Storage x Firestore**: `roles/firebaserules.firestoreServiceAgent` para `service-<número>@gcp-sa-firebasestorage.iam.gserviceaccount.com` (as storage rules usam `firestore.exists()`; o primeiro deploy interativo pergunta — nosso CI é não-interativo; sem isso todo upload de cliente é negado).
+6. Storage: confirmar soft delete (default) e ativar object versioning.
+7. Functions: região us-central1 em `firebase.json`; env `ADMIN_EMAILS` via secret do CI (workflow escreve `.env.<projectId>` no deploy).
+8. CI: service account de deploy + secrets no GitHub; **variables de build `STAGING_/PROD_VITE_FIREBASE_*`** (o `pnpm build` do CI precisa delas — sem isso o app deployado nasce com `apiKey: void 0` e tela branca).
+9. Segundo bucket (backup) + scheduled function de sync diário.
 
 ## Manual vs. versionado
 
