@@ -64,6 +64,7 @@ Detalhes importantes:
 - **Sign-in:** `authDomain` **igual ao domínio dos links** (`<pid>.web.app` — sobrescrever o default `firebaseapp.com`), senão `signInWithRedirect` quebra em browsers que bloqueiam storage de terceiros, ex. Safari. Detectar in-app browsers (Instagram etc.) e pedir para abrir no browser normal.
 - **Proteção dos originais:** rules create-only + soft delete e object versioning do bucket (soft delete já vem ativado por padrão) + backup diário para um segundo bucket (scheduled function, sync incremental) + download completo via `gcloud storage cp` após o casamento.
 - **Vídeos:** fora do escopo do V1 (egress de vídeo seria o maior custo do projeto).
+- **UI do evento (decidida):** o álbum segue o padrão de **perfil do Instagram** — header com nome do evento + stats (X fotos · Y fotógrafos), grid de thumbs + feed, e **"destaques" por fotógrafo**: círculos (avatar com a inicial do nome) que filtram o álbum por pessoa, incluindo "Meu rolo" (as próprias fotos). Filtragem **no cliente** a partir do feed já carregado (sem query/índice extra por uid no V1); os "destaques" derivam de `authorName`/`uid` já gravados nos docs das fotos.
 
 ## 5. Ambientes
 
@@ -140,7 +141,7 @@ Independentemente do modelo, todo agente deve:
 ## 10. Decisões abertas
 
 - Idioma de commits e código (proposta: código em inglês, docs em pt-BR).
-- UI/visual "tipo Instagram/flashei": estudo de referências feito (`docs/research/flashei-notes.md`); definir o visual próprio ao construir as telas.
+- UI/visual: layout do evento **decidido** — padrão perfil do Instagram com destaques por fotógrafo (§4); detalhes visuais finais a definir ao construir as telas.
 - **Telão ao vivo no MVP?** — recomendado (custo ~zero, alto impacto na festa — ver `docs/research/flashei-notes.md`); decidir com o cronograma dos betas.
 
 Informações pendentes do mantenedor: **ID do projeto Firebase** (imutável, define o domínio `<pid>.web.app` dos links), **2º e-mail admin**, **datas dos eventos beta** (casamento: 08/01/2027).
