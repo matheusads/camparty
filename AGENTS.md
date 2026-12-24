@@ -21,6 +21,7 @@ Guia para agentes de IA (e humanos) trabalhando neste repositório. **Leia este 
 3. **Manter local o que é local.** Lint, formatação e testes rápidos rodam no pre-commit; o código sobe já formatado. CI apenas **verifica**, nunca conserta.
 4. **Simples > over-engineering.** Poucos usuários, prazo real (o casamento). Escala de dezenas de usuários, não de milhões.
 5. **Boas práticas de dev:** gitflow, conventional commits, ambientes de staging e produção, code review (por agentes e/ou humanos).
+6. **Checagem estática é barata; verificação manual é cara.** Tudo que puder ser checado estaticamente (lint, typecheck, testes unitários) deve existir como ferramenta determinística: os tokens dos agentes **criam** esses recursos, e nunca "computam" manualmente o que eles verificam. Rodar o determinístico é sempre o primeiro passo antes de gastar tokens de agente ou de modelo.
 
 ## 3. Stack (decisões atuais)
 
@@ -103,28 +104,32 @@ Detalhes importantes:
 - **PRs sempre**, com CI verde; squash-merge preservando a mensagem convencional.
 - Branch protection em `main` e `develop` após os primeiros merges.
 - **CI (PR):** lint + typecheck + testes + build, com cache de dependências e `concurrency` cancelando runs obsoletos.
+- **Ritual de todo PR de feature:** (1) verificação **local no browser** (agent-browser + emuladores) antes do push — nada vai pro staging sem passar pelo browser local; (2) **revisão do modelo de dados** ao final da feature — precisa de campo, índice ou rule nova/alterada?; (3) testes unitários do núcleo tocado.
 - **Deploy:** preview channel por tarefa grande (no PR, URL de teste no próprio PR); staging estável no merge em `develop`; produção em tag `v*`, com aprovação manual opcional via environment. Nenhum deploy manual fora do CI.
 
 ## 8. Qualidade local (pre-commit)
 
 - **husky + lint-staged**: formatação/lint apenas nos arquivos staged — pre-commit rápido (< 5s).
 - **commitlint** para Conventional Commits.
-- Ferramenta de lint/format a definir (ESLint + Prettier vs. Biome — ver §10).
-- Testes unitários (provável Vitest) rodam no CI e sob demanda, não no pre-commit.
+- **Biome 2** (decidido no scaffold): um binário para lint + format.
+- Testes unitários (Vitest) no CI e sob demanda, nunca no pre-commit. **Foco nos núcleos** (slug, fila de upload, pipeline de imagens, presets, rules) — cobertura total não é objetivo.
 
 ## 9. Agentes (multi-modelo)
 
 O mantenedor usa agentes/serviços diferentes para tarefas diferentes. Lineup atual:
 
-| Serviço            | Plano                | Papel típico                                                                                              |
-| ------------------ | -------------------- | --------------------------------------------------------------------------------------------------------- |
-| **OpenCode** (GLM) | —                    | **Creator**: implementação principal, tarefas maiores, refactors, coordenação do repo                     |
-| **Codex** (GPT)    | Go (pago, com quota) | **Reviewer / tarefas menores**: review de PRs, segunda opinião, correções pontuais                        |
-| **Gemini**         | free                 | **GCP/Firebase**: dúvidas, configuração e troubleshooting da plataforma; também tarefas menores e reviews |
+| Serviço                                        | Plano                | Papel típico                                                                                                                  |
+| ---------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **OpenCode** (GLM)                             | —                    | **Creator**: implementação principal, tarefas maiores, refactors, coordenação do repo                                         |
+| **Codex** (GPT)                                | Go (pago, com quota) | **Reviewer / tarefas menores**: review de PRs, segunda opinião, correções pontuais; **verificação visual**                    |
+| **Gemini**                                     | free                 | **GCP/Firebase**: dúvidas, configuração e troubleshooting da plataforma; também tarefas menores e reviews                     |
+| **Muse Ember / DeepSeek V4.1 Flash 1214 Free** | free (OpenCode)      | **Scaffolds e testes**: tarefas simples (testes unitários, scaffolds, boilerplate) — modelo free sempre que a tarefa permitir |
 
 Diretrizes de uso:
 
 - **Match de tarefa → ferramenta:** código/substantivo → OpenCode/GLM; reviews e ajustes pontuais → Codex; temas GCP/Firebase (config, cotas, emulators, erros de deploy) → preferir Gemini, que tende a ter melhor familiaridade com a plataforma.
+- **Modelos free primeiro** (direção do mantenedor): tarefas simples — testes unitários, scaffolds, boilerplate — vão para os modelos **free do OpenCode** (ex.: Muse Ember, DeepSeek V4.1 Flash 1214 Free; confirmar os IDs exatos na lista de modelos na hora da tarefa). A quota paga (GLM/Codex) fica para o substantivo e reviews.
+- **Verificação visual com modelos de imagem:** revisão visual de UI/UX e screenshots/preview channels pode ir para agentes multimodais (**Codex**, **Antigravity/AGY**) — o GLM atual não tem input de imagem; mão dupla com a verificação local no browser (§7).
 - **Distribuição do trabalho entre agentes:** usar a **skill `orchestration` do Orca** para dividir/fan-out tarefas entre workers (agentes/modelos diferentes), inclusive em worktrees/branches separadas — ex.: creator implementando em um worker enquanto reviewer valida em outro; a skill devolve os resultados ao final.
 - **Quota também é custo** (§2): Gemini (free) e Codex (plano Go) têm limites de uso — não gastar quota em tarefas triviais que o OpenCode resolve sozinho; agrupar dúvidas menores em uma só consulta.
 - O lineup pode evoluir; manter esta tabela atualizada quando mudar.
@@ -169,3 +174,4 @@ Deploy sempre via CI (preview por PR / staging / produção); nunca manual.
 - [flashei.com.br](https://flashei.com.br/) + [tutorial](https://flashei.com.br/ajuda) — referência de produto (funcionalidades e visual).
 - `docs/research/flashei-notes.md` (dez/2026) — estudo do flashei com conta de teste: fluxo real percorrido end-to-end (painel, câmera, álbum, telão), inventário de filtros e mapeamento do que adotamos/cortamos.
 - `docs/wedding-photos-handoff.md` (dez/2026) — análise/planejamento inicial do mantenedor; pontos relevantes já incorporados e corrigidos neste arquivo.
+- `docs/roadmap.md` — plano das primeiras entregas (E1–E7), mantido em revisão com o mantenedor.

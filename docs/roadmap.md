@@ -1,0 +1,60 @@
+# Roadmap — primeiras entregas (v1, para revisão do mantenedor)
+
+Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com preview channel** (testável no celular) e só sobe depois de **verificada no browser local** (emuladores/agent-browser). Infra, CI/CD, Firebase (Blaze, auth Google+anônimo, Storage, Firestore) e staging já estão prontos e no ar — este plano começa no produto.
+
+> Nota: "React puro vs Next.js" **já está decidido** (AGENTS.md §3): React + Vite SPA — app privado, sem SSR/SEO, Hosting clássico no free tier. Não reabrimos.
+
+## E1 — Modelo de dados + login
+
+**Fundações de dados e identidade.**
+
+- `docs/data-model.md`: collections completas (`events`, `events/{id}/members`, `photos`, `config`) com campos, tipos, status e o índice; como cada acesso casa com as rules já versionadas.
+- Fluxo de login: Google (você, admin) + anônimo com nome (convidado); detecção de in-app browser (Instagram etc.).
+- Tela mínima de identidade: "quem é você" (nome para anônimo) + estado logado visível.
+- **Pronto quando:** browser local (emuladores) mostra login Google e anônimo funcionando; modelo de dados revisado com você.
+
+## E2 — Admin: criar evento e gerar o link
+
+- Trigger `onUserCreate` lendo `ADMIN_EMAILS` (secret do CI) e marcando custom claim `admin`.
+- Página `/admin`: criar evento (nome → slug + sufixo aleatório), listagem de eventos, link completo com botões **copiar** e **mandar no WhatsApp** (wa.me com mensagem pronta).
+- **Pronto quando:** você cria um evento pelo preview channel e o link abre no seu celular.
+
+## E3 — Página inicial + entrar por link
+
+- Home Camparty: o que é + campo pra colar/abrir link de evento.
+- Rota `/e/{slug}`: valida o link → sign-in (Google/anônimo+nome) → cria `members/{uid}` (rules comparam o slug) → entra no feed do evento.
+- Estados de erro claros: link inválido, evento inexistente.
+- **Pronto quando:** fluxo completo "abrir link → virar membro → ver feed vazio" funciona no preview.
+
+## E4 — Upload + pipeline de imagens (o coração)
+
+- Fila IndexedDB + upload direto pro Storage + retry por existência + status visível ("só segura quando o upload termina").
+- Function `sharp`: thumb 400 + feed 2048 WebP q85, EXIF rotacionado, GPS removido, HEIC decodificado, preset id no nome; status `ready`/`failed`; scheduled function marcando órfãos >48h.
+- Feed mínimo em tempo real (`onSnapshot`): grid com as fotos `ready` chegando ao vivo.
+- **Pronto quando:** foto tirada no celular aparece no feed de outro dispositivo em segundos.
+
+## E5 — Feed tipo perfil do Instagram + destaques
+
+- Header do evento (nome, data, stats X fotos · Y fotógrafos), toggle **Grade/Feed**, **destaques por fotógrafo** (círculo com inicial do nome), "Meu rolo", "📸 por {nome}".
+- UI de upload final: **galeria** + **câmera ao vivo** com filtro CSS no preview do vídeo.
+- **Pronto quando:** a página se parecer com um perfil do Instagram e você navegar pelos destaques no celular.
+
+## E6 — Filtros (presets) + reprocess
+
+- 5–8 presets com **CSS ≡ sharp** (partindo dos parâmetros observados do flashei: Normal/Dourado/Anos 90/Noite/P&B); escolha na captura e no upload da galeria.
+- Callable `reprocessPhoto`: admin reprocessa falhas; autor troca o filtro depois (nova render, novo nome de arquivo).
+- **Pronto quando:** o que o convidado vê no preview é o que chega no feed.
+
+## E7 — Hardening pro primeiro beta
+
+- Página de privacidade estática → OAuth consent em **produção** (sai do Testing).
+- Teste em aparelhos reais (um iPhone e um Samsung, como você pediu): login, câmera, HEIC, rede ruim, perda de sessão anônima.
+- Fixes do que o beta revelar.
+
+## Ritual de toda entrega (direções do mantenedor, já no AGENTS.md)
+
+1. **Browser local antes do push** — nada vai pro staging sem verificação local (§7).
+2. **Revisar o modelo de dados após cada feature** — precisa de campo/índice/rule? (§7).
+3. **Testes unitários nos núcleos** (slug, fila, pipeline, presets) — sem obsessão de cobertura (§8).
+4. **Modelos free primeiro** para scaffolds/testes (Muse Ember, DeepSeek V4.1 Flash 1214 Free); GLM no substantivo; **Codex/AGY na verificação visual**; Gemini em GCP (§9).
+5. **Tudo checável estaticamente vira ferramenta determinística** — tokens criam os checks, não os computam (§2.6).
