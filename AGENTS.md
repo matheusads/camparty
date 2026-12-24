@@ -10,6 +10,7 @@ Guia para agentes de IA (e humanos) trabalhando neste repositório. **Leia este 
 - Usuários: grupo pequeno e conhecido (~15 convidados + o casal como admin), **com ou sem conta Google**. Não é um produto de escala massiva.
 - Padrão de uso: picos concentrados durante os eventos (uploads em rajada), pouco uso no resto do tempo.
 - Requisito duro: **nenhuma foto pode ser perdida** (ver §4).
+- **Sem limites de produto** (direção do mantenedor): nenhum cap de convidados ou fotos por usuário, nem fluxos de moderação/rate-limit — a confiança no grupo substitui o anti-abuse. Guardrails apenas técnicos: tamanho/tipo por arquivo nas rules (§4) e alertas de orçamento (§6). Ao estudar o flashei, **não copiar** seus limites, paywalls ou fluxos de aprovação.
 - O prazo curto manda: **MVP testável nos beta events > escopo completo.** Cortar feature é melhor do que atrasar o teste em aparelho real.
 
 ## 2. Princípios
