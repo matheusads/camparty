@@ -104,7 +104,7 @@ Detalhes importantes:
 - **PRs sempre**, com CI verde; squash-merge preservando a mensagem convencional.
 - Branch protection em `main` e `develop` após os primeiros merges.
 - **CI (PR):** lint + typecheck + testes + build, com cache de dependências e `concurrency` cancelando runs obsoletos.
-- **Ritual de todo PR de feature:** (1) verificação **local no browser** (agent-browser + emuladores) antes do push — nada vai pro staging sem passar pelo browser local; (2) **revisão do modelo de dados** ao final da feature — precisa de campo, índice ou rule nova/alterada?; (3) testes unitários do núcleo tocado.
+- **Ritual de todo PR de feature:** (1) verificação **local no browser** (agent-browser + emuladores) antes do push — nada vai pro staging sem passar pelo browser local; (2) **revisão do modelo de dados** ao final da feature — precisa de campo, índice ou rule nova/alterada?; (3) testes unitários do núcleo tocado. **E todo deploy de staging/preview termina com o coordenador abrindo a URL deployada** (agent-browser na `camparty-staging.web.app` / channel do PR) — o dev server local com `.env.local` NÃO substitui o artefato publicado (o bug da tela branca de 24/12 veio exatamente dessa lacuna: env de build ausente no CI, invisível no dev local).
 - **Deploy:** preview channel por tarefa grande (no PR, URL de teste no próprio PR); staging estável no merge em `develop`; produção em tag `v*`, com aprovação manual opcional via environment. Nenhum deploy manual fora do CI.
 
 ## 8. Qualidade local (pre-commit)
