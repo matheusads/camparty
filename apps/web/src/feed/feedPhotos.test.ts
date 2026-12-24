@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type FeedPhoto,
+  feedMediaPath,
   feedPhotoFromDoc,
   LISTENER_STATUSES,
   readyPhotosForGrid,
@@ -13,6 +14,7 @@ function doc(over: Record<string, unknown> = {}) {
   return {
     uid: "u1",
     authorName: "Tia Márcia",
+    presetId: "normal",
     status: "ready",
     createdAt: ts(1000),
     derivatives: { thumb: "derived/e1/p1/thumb.webp", feed: "derived/e1/p1/feed.webp" },
@@ -29,12 +31,16 @@ describe("feedPhotoFromDoc — doc do listener → foto do feed", () => {
       authorName: "Tia Márcia",
       createdAt: 1000,
       thumbPath: "derived/e1/p1/thumb.webp",
+      feedPath: "derived/e1/p1/feed.webp",
+      filteredPath: null,
+      presetId: "normal",
     });
   });
 
-  it("doc sem derivados (ainda não ready) → thumbPath null", () => {
+  it("doc sem derivados (ainda não ready) → thumbPath/feedPath null", () => {
     const photo = feedPhotoFromDoc("p2", doc({ status: "processing", derivatives: undefined }));
     expect(photo?.thumbPath).toBeNull();
+    expect(photo?.feedPath).toBeNull();
     expect(photo?.status).toBe("processing");
   });
 
@@ -48,8 +54,45 @@ describe("feedPhotoFromDoc — doc do listener → foto do feed", () => {
     expect(feedPhotoFromDoc("p4", doc({ status: undefined }))).toBeNull();
   });
 
+  it("presetId inválido/ausente → 'normal' (o render da E5 normaliza igual)", () => {
+    expect(feedPhotoFromDoc("p5", doc({ presetId: "vintage" }))?.presetId).toBe("normal");
+    expect(feedPhotoFromDoc("p5", doc({ presetId: undefined }))?.presetId).toBe("normal");
+    expect(feedPhotoFromDoc("p5", doc({ presetId: "dourado" }))?.presetId).toBe("dourado");
+  });
+
   it("listener cobre os 4 status vivos do ciclo (uploading→…→failed)", () => {
     expect(LISTENER_STATUSES).toEqual(["uploading", "processing", "ready", "failed"]);
+  });
+});
+
+describe("feedMediaPath — mídia do feed em tela cheia (contrato E5)", () => {
+  const photo = (over: Partial<FeedPhoto> = {}): FeedPhoto => ({
+    photoId: "p1",
+    status: "ready",
+    uid: "u1",
+    authorName: "A",
+    createdAt: 1000,
+    thumbPath: "derived/e1/p1/thumb.webp",
+    feedPath: "derived/e1/p1/feed.webp",
+    filteredPath: null,
+    presetId: "normal",
+    ...over,
+  });
+
+  it("preset ≠ normal → o derivado filtrado ({preset}__feed.webp)", () => {
+    expect(
+      feedMediaPath(
+        photo({ presetId: "dourado", filteredPath: "derived/e1/p1/dourado__feed.webp" }),
+      ),
+    ).toBe("derived/e1/p1/dourado__feed.webp");
+  });
+
+  it("preset normal (sem filtrado) → feed.webp — o 'filtered ?? feed'", () => {
+    expect(feedMediaPath(photo())).toBe("derived/e1/p1/feed.webp");
+  });
+
+  it("doc ready sem derivados ainda (corrida) → null (placeholder honesto)", () => {
+    expect(feedMediaPath(photo({ feedPath: null, filteredPath: null }))).toBeNull();
   });
 });
 
@@ -65,6 +108,9 @@ describe("sortFeedNewestFirst / readyPhotosForGrid — ordem do feed", () => {
     authorName: "A",
     createdAt,
     thumbPath: null,
+    feedPath: null,
+    filteredPath: null,
+    presetId: "normal",
   });
 
   it("novas primeiro; sem createdAt por último; tiebreak estável", () => {

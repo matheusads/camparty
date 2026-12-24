@@ -1,6 +1,7 @@
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { getMetadata, ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "../lib/firebase";
+import { normalizePresetId } from "../presets";
 import { e4log } from "./e4log";
 import { openQueueDb, type QueueDb } from "./idb";
 import { acceptFile, originalPath } from "./paths";
@@ -23,6 +24,11 @@ export interface EnqueueMeta {
   uid: string;
   authorName: string;
   source?: UploadSource;
+  /**
+   * Preset escolhido na captura/upload (E6) — o render final é a Function.
+   * Inválido/ausente vira 'normal' (espelha a normalização da E5).
+   */
+  presetId?: string;
 }
 
 export interface EnqueueResult {
@@ -166,7 +172,7 @@ export class UploadQueue {
         eventId: meta.eventId,
         uid: meta.uid,
         authorName: meta.authorName,
-        presetId: "normal", // filtros (preview/troca) são E7
+        presetId: normalizePresetId(meta.presetId), // escolha da E6 (câmera/galeria)
         source: meta.source ?? "gallery",
         originalPath: originalPath({
           eventId: meta.eventId,

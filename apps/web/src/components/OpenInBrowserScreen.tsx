@@ -21,7 +21,7 @@ export function OpenInBrowserScreen() {
   return (
     <main className="container">
       <h1>Abra no navegador</h1>
-      <p>O navegador dentro do app (Instagram, Facebook, TikTok…) bloqueia o login do Camparty.</p>
+      <p>O navegador dentro do app (Instagram, Facebook, TikTok…) bloqueia o login do CamParty.</p>
       <p>Copie o link abaixo e cole no Safari ou Chrome:</p>
       <p className="copy-link">{url}</p>
       <button type="button" className="button button-primary" onClick={() => void copyLink()}>

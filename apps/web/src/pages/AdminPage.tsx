@@ -268,7 +268,7 @@ export function AdminPage() {
     case "loading":
       return (
         <main className="container">
-          <h1>Camparty</h1>
+          <h1>CamParty</h1>
           <p className="hint">Carregando…</p>
         </main>
       );
@@ -277,7 +277,7 @@ export function AdminPage() {
         <main className="container">
           <header className="event-header">
             <p className="event-kicker">Área dos organizadores</p>
-            <h1>Camparty</h1>
+            <h1>CamParty</h1>
           </header>
           <LoginCard subheading="Entre com a conta Google dos organizadores para criar eventos e gerar os links de convite." />
         </main>

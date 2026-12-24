@@ -1,14 +1,23 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { EventHeader } from "../components/EventHeader";
+import { HighlightsRow } from "../components/HighlightsRow";
+import { LiveCamera } from "../components/LiveCamera";
 import { LoginCard } from "../components/LoginCard";
+import { PhotoFeed } from "../components/PhotoFeed";
 import { PhotoGrid } from "../components/PhotoGrid";
 import { QueueStatusWidget } from "../components/QueueStatusWidget";
 import { UploadPanel } from "../components/UploadPanel";
+import { ViewToggle } from "../components/ViewToggle";
 import type { EventSummary } from "../events/eventEntry";
 import { useEventEntry } from "../events/useEventEntry";
 import { readyPhotosForGrid } from "../feed/feedPhotos";
+import { highlightsFor, MY_ROLL_KEY, photosByAuthor, uidForHighlightKey } from "../feed/highlights";
+import { useEventLive } from "../feed/useEventLive";
 import { useEventPhotos } from "../feed/useEventPhotos";
+import { loadViewMode, saveViewMode, type ViewMode } from "../feed/viewMode";
+import { DEFAULT_PRESET_ID, type PresetId } from "../presets";
 import { useUploadQueue } from "../upload/useUploadQueue";
 
 /** Bloco amigável para link ruim — com caminho de volta. */
@@ -27,15 +36,45 @@ function LinkProblem({ title, message }: { title: string; message: string }) {
   );
 }
 
+/** Toast curto pós-captura (estilo flashei — "guardado no filme"). */
+function useToast(): { toast: string | null; showToast: (message: string) => void } {
+  const [toast, setToast] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (timer.current !== null) {
+        clearTimeout(timer.current);
+      }
+    };
+  }, []);
+  const showToast = (message: string) => {
+    setToast(message);
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(() => setToast(null), 2600);
+  };
+  return { toast, showToast };
+}
+
 /**
- * Vista do membro (E4): upload da galeria + fila honesta + grid em tempo
- * real. Um único listener (compartilhado) alimenta o grid e o widget.
+ * Vista do membro (E6): álbum tipo perfil do Instagram — header ao vivo
+ * (stats), destaques por fotógrafo ("Meu rolo" primeiro), toggle
+ * Grade/Feed, câmera ao vivo com preset no preview + upload da galeria.
+ * Um único listener (E4) alimenta tudo; a fila honesta segue visível.
  */
 function EventMemberView({ event }: { event: EventSummary }) {
   const { state: authState } = useAuth();
   const user = authState.status === "authenticated" ? authState.user : null;
   const { items, enqueue, retryFailed } = useUploadQueue();
   const { photos, error: feedError } = useEventPhotos(event.eventId, user?.uid ?? null);
+  const liveEvent = useEventLive(event.eventId, event);
+
+  const [viewMode, setViewMode] = useState<ViewMode>(() => loadViewMode(localStorage));
+  const [presetId, setPresetId] = useState<PresetId>(DEFAULT_PRESET_ID);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [activeHighlightKey, setActiveHighlightKey] = useState<string | null>(null);
+  const { toast, showToast } = useToast();
 
   const myUid = user?.uid ?? null;
   const myRemotes = useMemo(
@@ -44,24 +83,82 @@ function EventMemberView({ event }: { event: EventSummary }) {
   );
   const gridPhotos = photos === null ? null : readyPhotosForGrid(photos);
 
+  const highlights = useMemo(
+    () => highlightsFor(gridPhotos ?? [], myUid, user?.displayName ?? null),
+    [gridPhotos, myUid, user?.displayName],
+  );
+  const activeUid = useMemo(
+    () => uidForHighlightKey(highlights, activeHighlightKey),
+    [highlights, activeHighlightKey],
+  );
+  const albumPhotos = useMemo(
+    () => (gridPhotos === null ? null : photosByAuthor(gridPhotos, activeUid)),
+    [gridPhotos, activeUid],
+  );
+
+  const changeViewMode = (mode: ViewMode) => {
+    setViewMode(mode);
+    saveViewMode(localStorage, mode);
+  };
+
+  const onSelectHighlight = (key: string) => {
+    // clicar de novo no destaque ativo desfaz o filtro (§4)
+    setActiveHighlightKey((current) => (current === key ? null : key));
+  };
+
+  const enqueueMeta = user
+    ? {
+        eventId: event.eventId,
+        uid: user.uid,
+        authorName: user.displayName ?? "Convidado",
+      }
+    : null;
+
+  const captureWithCamera = (file: File) => {
+    if (enqueueMeta === null) {
+      return;
+    }
+    void enqueue([file], { ...enqueueMeta, source: "camera", presetId });
+    showToast("📸 Guardada! Subindo para a festa…");
+  };
+
+  const activeHighlight = highlights.find((highlight) => highlight.key === activeHighlightKey);
+  const emptyHint =
+    activeHighlightKey === MY_ROLL_KEY
+      ? "Suas fotos prontas aparecem aqui — tire a primeira! 📷"
+      : activeHighlight
+        ? `Ainda sem fotos prontas de ${activeHighlight.label}.`
+        : undefined;
+
   return (
     <main className="container">
-      <header className="event-header">
-        <p className="event-kicker">Você está na festa</p>
-        <h1>{event.name}</h1>
-        <p className="stats">
-          {event.photoCount} {event.photoCount === 1 ? "foto" : "fotos"} · {event.photographerCount}{" "}
-          {event.photographerCount === 1 ? "fotógrafo" : "fotógrafos"}
-        </p>
-      </header>
+      <EventHeader event={liveEvent} />
 
-      {user && (
+      <div className="action-bar">
+        <button
+          type="button"
+          className="button button-primary camera-button"
+          onClick={() => setCameraOpen((open) => !open)}
+        >
+          📷 {cameraOpen ? "Fechar câmera" : "Tirar foto"}
+        </button>
+        <ViewToggle value={viewMode} onChange={changeViewMode} />
+      </div>
+
+      {cameraOpen && enqueueMeta && (
+        <LiveCamera
+          presetId={presetId}
+          onPresetChange={setPresetId}
+          onCapture={captureWithCamera}
+          onClose={() => setCameraOpen(false)}
+        />
+      )}
+
+      {enqueueMeta && (
         <UploadPanel
-          meta={{
-            eventId: event.eventId,
-            uid: user.uid,
-            authorName: user.displayName ?? "Convidado",
-          }}
+          meta={enqueueMeta}
+          presetId={presetId}
+          onPresetChange={setPresetId}
           enqueue={enqueue}
         />
       )}
@@ -72,19 +169,44 @@ function EventMemberView({ event }: { event: EventSummary }) {
         onRetryFailed={() => void retryFailed()}
       />
 
+      <HighlightsRow
+        highlights={highlights}
+        activeKey={activeHighlightKey}
+        onSelect={onSelectHighlight}
+      />
+
       <section className="feed-section" aria-label="Fotos do evento">
-        <h2>Fotos da festa</h2>
+        {activeHighlight && (
+          <h2 className="feed-filter-title">
+            {activeHighlight.label}
+            <button
+              type="button"
+              className="button-ghost"
+              onClick={() => setActiveHighlightKey(null)}
+            >
+              ver todas
+            </button>
+          </h2>
+        )}
         {feedError && (
           <p role="alert" className="error">
             {feedError}
           </p>
         )}
-        {gridPhotos === null ? (
+        {albumPhotos === null ? (
           <p className="hint">Carregando fotos…</p>
+        ) : viewMode === "grid" ? (
+          <PhotoGrid photos={albumPhotos} emptyHint={emptyHint} />
         ) : (
-          <PhotoGrid photos={gridPhotos} />
+          <PhotoFeed photos={albumPhotos} emptyHint={emptyHint} />
         )}
       </section>
+
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
 
       <p>
         <Link to="/">← Voltar para a home</Link>
@@ -120,7 +242,7 @@ export function EventPage() {
     case "loading":
       return (
         <main className="container">
-          <h1>Camparty</h1>
+          <h1>CamParty</h1>
           <p>Carregando…</p>
           {authError && (
             <p role="alert" className="error">
@@ -132,7 +254,7 @@ export function EventPage() {
     case "error":
       return (
         <main className="container">
-          <h1>Camparty</h1>
+          <h1>CamParty</h1>
           <p role="alert" className="error">
             Não foi possível carregar a festa agora.
           </p>

@@ -8,13 +8,15 @@
 
 import { isValidSlug } from "../lib/slug";
 
-/** Campos do evento que a página mínima usa (docs/data-model.md §3.1). */
+/** Campos do evento que a página do evento usa (docs/data-model.md §3.1). */
 export interface EventSummary {
   /** = slug completo (decisão Q1-b: doc id é o próprio slug). */
   eventId: string;
   name: string;
   photoCount: number;
   photographerCount: number;
+  /** Epoch ms — null quando o evento não tem data (campo opcional, Q8). */
+  eventDate: number | null;
 }
 
 /** Resultado da resolução do link (GET público `events/{slug}`). */
@@ -49,6 +51,37 @@ function toCount(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
 }
 
+function toMillis(value: unknown): number | null {
+  // Firestore Timestamp expõe toMillis(); qualquer outra coisa → null.
+  return typeof (value as { toMillis?: unknown })?.toMillis === "function"
+    ? (value as { toMillis: () => number }).toMillis()
+    : null;
+}
+
+const LONG_MONTHS = [
+  "janeiro",
+  "fevereiro",
+  "março",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+] as const;
+
+/** Data longa do header: "8 de janeiro de 2027" (UTC — determinístico). */
+export function eventDateText(eventDate: number | null): string | null {
+  if (eventDate === null || !Number.isFinite(eventDate)) {
+    return null;
+  }
+  const date = new Date(eventDate);
+  return `${date.getUTCDate()} de ${LONG_MONTHS[date.getUTCMonth()]} de ${date.getUTCFullYear()}`;
+}
+
 /**
  * Mapeia o doc do evento (DocumentData) para o resumo da UI. Campos
  * obrigatórios com default defensivo: contadores vêm da Function (podem
@@ -61,6 +94,7 @@ export function eventSummaryFromDoc(eventId: string, data: Record<string, unknow
     name: name.length > 0 ? name : "Festa",
     photoCount: toCount(data.photoCount),
     photographerCount: toCount(data.photographerCount),
+    eventDate: toMillis(data.eventDate),
   };
 }
 

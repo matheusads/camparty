@@ -4,6 +4,7 @@ import {
   deriveEventView,
   type EventAuthStatus,
   type EventLookup,
+  eventDateText,
   eventRoute,
   eventSummaryFromDoc,
   type MembershipStatus,
@@ -14,6 +15,7 @@ const EVENT = {
   name: "Festa Beta",
   photoCount: 3,
   photographerCount: 2,
+  eventDate: null,
 } as const;
 
 const found = (): EventLookup => ({ status: "found", event: { ...EVENT } });
@@ -65,27 +67,30 @@ describe("deriveEventView — decisões de estado da entrada por link", () => {
 });
 
 describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
-  it("extrai campos presentes", () => {
+  it("extrai campos presentes (inclusive eventDate)", () => {
     expect(
       eventSummaryFromDoc("festa-beta-x7k2", {
         name: "Casamento da Julia",
         photoCount: 12,
         photographerCount: 5,
+        eventDate: { toMillis: () => Date.UTC(2027, 0, 8) },
       }),
     ).toEqual({
       eventId: "festa-beta-x7k2",
       name: "Casamento da Julia",
       photoCount: 12,
       photographerCount: 5,
+      eventDate: Date.UTC(2027, 0, 8),
     });
   });
 
-  it("evento recém-criado sem contadores → zeros", () => {
+  it("evento recém-criado sem contadores → zeros; sem data → null", () => {
     expect(eventSummaryFromDoc("x-k1a2", { name: "X" })).toEqual({
       eventId: "x-k1a2",
       name: "X",
       photoCount: 0,
       photographerCount: 0,
+      eventDate: null,
     });
   });
 
@@ -95,11 +100,28 @@ describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
       name: "Festa",
       photoCount: 0,
       photographerCount: 0,
+      eventDate: null,
     });
     expect(
       eventSummaryFromDoc("x-k1a2", { name: "   ", photoCount: -3, photographerCount: "5" })
         .photoCount,
     ).toBe(0);
+    // eventDate em formato inesperado → null (defensivo, sem quebrar o header)
+    expect(
+      eventSummaryFromDoc("x-k1a2", { name: "X", eventDate: "2027-01-08" }).eventDate,
+    ).toBeNull();
+  });
+});
+
+describe("eventDateText — data do header (E6)", () => {
+  it("timestamp → '8 de janeiro de 2027' (UTC, determinístico)", () => {
+    expect(eventDateText(Date.UTC(2027, 0, 8))).toBe("8 de janeiro de 2027");
+    expect(eventDateText(Date.UTC(2026, 11, 31, 21, 30))).toBe("31 de dezembro de 2026");
+  });
+
+  it("null/inválido → null (header omite a linha da data)", () => {
+    expect(eventDateText(null)).toBeNull();
+    expect(eventDateText(Number.NaN)).toBeNull();
   });
 });
 
