@@ -1,4 +1,5 @@
-import { initializeApp } from "firebase-admin/app";
+import { getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import {
   type DocumentData,
   type DocumentReference,
@@ -7,19 +8,30 @@ import {
   Timestamp,
 } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
+import { defineString } from "firebase-functions/params";
+import { region } from "firebase-functions/v1";
 import { onCall } from "firebase-functions/v2/https";
 import { setGlobalOptions } from "firebase-functions/v2/options";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onObjectFinalized } from "firebase-functions/v2/storage";
+import { isAdminEmail, parseAdminEmails } from "./admin-claims";
 import { isOrphaned, ORPHAN_TTL_HOURS, orphanCutoff } from "./orphans";
 import { derivedPaths, parseOriginalPath } from "./paths";
 import { renderDerivatives } from "./pipeline";
 import { normalizePresetId } from "./presets";
 
-initializeApp();
+// Admin SDK: inicializa uma vez por instância (module load).
+if (getApps().length === 0) {
+  initializeApp();
+}
 
 // Tudo em us-central1, explícito — ver AGENTS.md §5.
 setGlobalOptions({ region: "us-central1", maxInstances: 10 });
+
+// E-mails admin via env, nunca no repo (AGENTS.md §4). O CI escreve o
+// `.env.<projectId>` a partir do secret `ADMIN_EMAILS`; o default vazio
+// deixa local/emulator sem admins quando não há .env.local.
+const ADMIN_EMAILS = defineString("ADMIN_EMAILS", { default: "" });
 
 /** Opções de upload dos derivados: WebP, upload simples (sem multipart). */
 const SAVE_DERIVED: { contentType: string; resumable: boolean } = {
@@ -133,7 +145,7 @@ export const processPhotoUpload = onObjectFinalized(
         const update: Record<string, unknown> = {
           status: "ready",
           // Contrato para o feed (E4/E6): exibir `filtered ?? feed`; grid usa
-          // o thumb + CSS do preset (preview ≈ render, §4).
+          // o thumb + CSS do preset (preview ≡ render, §4).
           derivatives: paths,
           processedAt: FieldValue.serverTimestamp(),
         };
@@ -214,3 +226,24 @@ export const markOrphanedUploads = onSchedule(
 
 /** Checagem de wiring dos deploys (responde `{ok:true}`) — não é feature. */
 export const ping = onCall(() => ({ ok: true, at: new Date().toISOString() }));
+
+/**
+ * Marca `admin: true` (custom claim) quando o e-mail do novo usuário está em
+ * ADMIN_EMAILS. Escolha de API: trigger **v1** de auth (`user().onCreate`) em
+ * vez de blocking function v2 (`beforeCreate`, que o Identity Platform já
+ * habilitado permitiria): num blocking, erro/timeout reprova o próprio
+ * cadastro — inaceitável para convidados anônimos no pico do evento — e todo
+ * sign-up pagaria o cold start no caminho crítico. Custo do v1: o claim só
+ * vale no próximo ID token (refresh ou novo login) — o admin re-loga uma
+ * vez. Idempotente: retries de background trigger reexecutam sem dano.
+ */
+export const onUserCreate = region("us-central1")
+  .runWith({ maxInstances: 10 })
+  .auth.user()
+  .onCreate(async (user) => {
+    const adminEmails = parseAdminEmails(ADMIN_EMAILS.value());
+    if (!isAdminEmail(user.email, adminEmails)) {
+      return;
+    }
+    await getAuth().setCustomUserClaims(user.uid, { admin: true });
+  });
