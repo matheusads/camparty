@@ -10,10 +10,10 @@
 
 ## Projetos Firebase
 
-| Projeto  | ID                                        | Plano | Região      | Função                        | Status        |
-| -------- | ----------------------------------------- | ----- | ----------- | ----------------------------- | ------------- |
-| produção | `flashback` (domínio `flashback.web.app`) | Blaze | us-central1 | app do casamento (08/01/2027) | ❌ não criado |
-| staging  | `flashback-staging`                       | Blaze | us-central1 | testes + eventos beta         | ❌ não criado |
+| Projeto  | ID                                      | Plano                  | Região      | Função                        | Status                           |
+| -------- | --------------------------------------- | ---------------------- | ----------- | ----------------------------- | -------------------------------- |
+| produção | `camparty` (domínio `camparty.web.app`) | Spark → Blaze pendente | us-central1 | app do casamento (08/01/2027) | ✅ criado + Firebase + Firestore |
+| staging  | `camparty-staging`                      | Spark → Blaze pendente | us-central1 | testes + eventos beta         | ✅ criado + Firebase + Firestore |
 
 ## Checklist de bootstrap (executar por projeto)
 
@@ -47,3 +47,4 @@ Os workflows (`ci.yml`, `preview.yml`, `deploy-staging.yml`, `deploy-production.
 - **2026-12-24** — Documento criado. Nada provisionado; decisões de stack/arquitetura registradas no `AGENTS.md` (região us-central1, Blaze, link como credencial de acesso, login Google + anônimo).
 - **2026-12-24** — Scaffold do repo: monorepo pnpm (`apps/web`, `apps/functions`), Biome, husky + lint-staged + commitlint, Vitest, configs Firebase (rules/índices/emulators com projeto local `demo-flashback`) e workflows de CI/preview/staging/produção (inertes até as vars/secrets acima). Deps com build script aprovadas em `pnpm-workspace.yaml` (`allowBuilds`).
 - **2026-12-24** — Nome decidido: **`flashback`** (domínio `flashback.web.app`; staging `flashback-staging`). Repo GitHub renomeado `click` → `flashback` (packages `@flashback/web` e `@flashback/functions`). Projetos Firebase **ainda não criados** — pendente `firebase login` do mantenedor (CLI sem auth) e upgrade Blaze (cartão, console).
+- **2026-12-24** — Provisionamento real: mantenedor fez `firebase login` + `gcloud auth login` (matheusamorimsouza@gmail.com) e aceitou os ToS do Firebase no console. `flashback`, `partycam`, `picparty`, `partyroll`, `partysnap`, `snapparty` estavam **tomados** no namespace global de IDs; `camparty` foi o nome viável. **Criados: `camparty` (projeto 624720047266) e `camparty-staging` (451191418477), ambos com Firebase anexado + Firestore us-central1 + web app registrado** (SDK configs em `.local/firebase-configs.md`; authDomain deve ser sobrescrito para `<pid>.web.app`). Pendências: billing account existe mas está **fechada** (`01D061-963B6D-D2D9FA`, OPEN=False) → mantenedor deve abri-la (cartão) para o upgrade **Blaze** liberar Storage/Functions; depois: buckets, auth providers, service account do CI + secrets/vars. Marca do produto (repo/docs "Flashback" vs ID `camparty`) a consolidar.

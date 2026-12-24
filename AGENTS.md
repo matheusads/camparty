@@ -72,12 +72,12 @@ Detalhes importantes:
 
 ## 5. Ambientes
 
-| Ambiente         | Onde                                                                                                  | Deploy                                                              |
-| ---------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| local            | Firebase Emulator Suite (Auth, Firestore, Storage, Functions) — custo zero                            | —                                                                   |
-| teste por tarefa | Firebase Hosting **preview channel** por tarefa grande/PR — URL própria postada no PR                 | automático no PR                                                    |
-| staging          | Projeto Firebase **`flashback-staging`**                                                              | automático a cada merge em `develop`                                |
-| produção         | Projeto Firebase **`flashback`** — domínio dos links: **`flashback.web.app`** (ID imutável, decidido) | por tag `v*` / merge em `main`, via GitHub environment `production` |
+| Ambiente         | Onde                                                                                              | Deploy                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| local            | Firebase Emulator Suite (Auth, Firestore, Storage, Functions) — custo zero                        | —                                                                   |
+| teste por tarefa | Firebase Hosting **preview channel** por tarefa grande/PR — URL própria postada no PR             | automático no PR                                                    |
+| staging          | Projeto Firebase **`camparty-staging`**                                                           | automático a cada merge em `develop`                                |
+| produção         | Projeto Firebase **`camparty`** — domínio dos links: **`camparty.web.app`** (ID imutável, criado) | por tag `v*` / merge em `main`, via GitHub environment `production` |
 
 - **Cada tarefa grande gera uma versão própria de teste**: preview channel do Hosting por PR (`--expires 30d` durante os betas; o default é 7d). Preview cobre o frontend — Functions/Firestore são compartilhados com o projeto de staging.
 - **Nunca** apontar local/staging para dados/config de produção.
@@ -147,7 +147,7 @@ Independentemente do modelo, todo agente deve:
 - Idioma de commits e código (proposta: código em inglês, docs em pt-BR).
 - UI/visual: layout do evento **decidido** — padrão perfil do Instagram com destaques por fotógrafo (§4); detalhes visuais finais a definir ao construir as telas.
 
-Informações pendentes do mantenedor: **datas dos eventos beta** (casamento: 08/01/2027). E-mails admin: **recebidos** — guardados em `.local/` (nunca no repo público); entram como env `ADMIN_EMAILS` no deploy das Functions.
+Informações pendentes do mantenedor: **datas dos eventos beta** (casamento: 08/01/2027) e **marca final do produto** (ID/domínio é `camparty`; repo/docs hoje dizem "Flashback"). E-mails admin: **recebidos** — guardados em `.local/` (nunca no repo público); entram como env `ADMIN_EMAILS` no deploy das Functions.
 
 ## 11. Comandos
 
