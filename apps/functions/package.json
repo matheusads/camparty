@@ -1,5 +1,5 @@
 {
-  "name": "@flashback/functions",
+  "name": "@camparty/functions",
   "private": true,
   "main": "dist/index.js",
   "engines": {

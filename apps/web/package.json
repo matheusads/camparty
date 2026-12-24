@@ -1,5 +1,5 @@
 {
-  "name": "@flashback/web",
+  "name": "@camparty/web",
   "private": true,
   "type": "module",
   "scripts": {
