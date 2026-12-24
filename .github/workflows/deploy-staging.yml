@@ -30,7 +30,7 @@ jobs:
 
       - uses: google-github-actions/auth@v2
         with:
-          credentials: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
 
       - run: pnpm build
 
