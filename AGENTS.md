@@ -128,8 +128,8 @@ O mantenedor usa agentes/serviços diferentes para tarefas diferentes. Lineup at
 Diretrizes de uso:
 
 - **Match de tarefa → ferramenta:** código/substantivo → OpenCode/GLM; reviews e ajustes pontuais → Codex; temas GCP/Firebase (config, cotas, emulators, erros de deploy) → preferir Gemini, que tende a ter melhor familiaridade com a plataforma.
-- **Modelos free primeiro** (direção do mantenedor): tarefas simples — testes unitários, scaffolds, boilerplate — vão para os modelos **free do OpenCode** (ex.: Muse Ember, DeepSeek V4.1 Flash 1214 Free; confirmar os IDs exatos na lista de modelos na hora da tarefa). A quota paga (GLM/Codex) fica para o substantivo e reviews.
-- **Verificação visual com modelos de imagem:** revisão visual de UI/UX e screenshots/preview channels pode ir para agentes multimodais (**Codex**, **Antigravity/AGY**) — o GLM atual não tem input de imagem; mão dupla com a verificação local no browser (§7).
+- **Modelos free/baratos primeiro** (orientação flexível — **não é regra fechada**): tarefas simples (testes, scaffolds, boilerplate) podem ir para **qualquer modelo free ou barato** disponível no momento (ex.: Muse Ember, DeepSeek V4.1 Flash 1214 Free — confirmar IDs na lista de modelos na hora); o agente decide o melhor custo-benefício caso a caso. Quota paga (GLM/Codex) fica para o substantivo e reviews.
+- **Verificação visual com modelos de imagem (opcional):** **se** agregar valor, revisão visual de UI/UX e screenshots/preview channels pode ir para agentes multimodais (Codex, Antigravity/AGY) — o GLM atual não tem input de imagem. Se não forem úteis na situação, a verificação local no browser (§7) é suficiente.
 - **Distribuição do trabalho entre agentes:** usar a **skill `orchestration` do Orca** para dividir/fan-out tarefas entre workers (agentes/modelos diferentes), inclusive em worktrees/branches separadas — ex.: creator implementando em um worker enquanto reviewer valida em outro; a skill devolve os resultados ao final.
 - **Quota também é custo** (§2): Gemini (free) e Codex (plano Go) têm limites de uso — não gastar quota em tarefas triviais que o OpenCode resolve sozinho; agrupar dúvidas menores em uma só consulta.
 - O lineup pode evoluir; manter esta tabela atualizada quando mudar.
@@ -174,4 +174,4 @@ Deploy sempre via CI (preview por PR / staging / produção); nunca manual.
 - [flashei.com.br](https://flashei.com.br/) + [tutorial](https://flashei.com.br/ajuda) — referência de produto (funcionalidades e visual).
 - `docs/research/flashei-notes.md` (dez/2026) — estudo do flashei com conta de teste: fluxo real percorrido end-to-end (painel, câmera, álbum, telão), inventário de filtros e mapeamento do que adotamos/cortamos.
 - `docs/wedding-photos-handoff.md` (dez/2026) — análise/planejamento inicial do mantenedor; pontos relevantes já incorporados e corrigidos neste arquivo.
-- `docs/roadmap.md` — plano das primeiras entregas (E1–E7), mantido em revisão com o mantenedor.
+- `docs/roadmap.md` — plano das primeiras entregas (E1–E8), mantido em revisão com o mantenedor.

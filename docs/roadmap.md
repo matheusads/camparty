@@ -26,26 +26,34 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 - Estados de erro claros: link inválido, evento inexistente.
 - **Pronto quando:** fluxo completo "abrir link → virar membro → ver feed vazio" funciona no preview.
 
-## E4 — Upload + pipeline de imagens (o coração)
+## E4 — Upload do cliente (fila + feed em tempo real)
 
 - Fila IndexedDB + upload direto pro Storage + retry por existência + status visível ("só segura quando o upload termina").
-- Function `sharp`: thumb 400 + feed 2048 WebP q85, EXIF rotacionado, GPS removido, HEIC decodificado, preset id no nome; status `ready`/`failed`; scheduled function marcando órfãos >48h.
-- Feed mínimo em tempo real (`onSnapshot`): grid com as fotos `ready` chegando ao vivo.
+- Feed mínimo em tempo real (`onSnapshot`): grid com as fotos `ready` — começa vazio e se enche conforme a E5 processa.
+- **Pronto quando:** upload termina com status claro na UI e o doc `photos` criado (status `uploading`) aparece como pendente para o autor.
+
+## E5 — Function de processamento de imagem (sharp)
+
+**A peça que transforma upload em foto visível** — disparada pelo Storage, gera os derivados e marca `ready` (feed e destaques só mostram `ready`).
+
+- Trigger de upload em `originals/`: thumb 400 + feed 2048 WebP q85, EXIF rotacionado, GPS removido, HEIC decodificado (libheif), preset id no nome dos derivados.
+- Status → `ready`/`failed` **só via Admin SDK**; contadores do evento atualizados; scheduled function marca órfãos >48h como `failed`.
+- Testes unitários do pipeline (sharp em amostras: EXIF, HEIC, dimensões, strip de GPS) — núcleo prioritário (§8).
 - **Pronto quando:** foto tirada no celular aparece no feed de outro dispositivo em segundos.
 
-## E5 — Feed tipo perfil do Instagram + destaques
+## E6 — Feed tipo perfil do Instagram + destaques
 
 - Header do evento (nome, data, stats X fotos · Y fotógrafos), toggle **Grade/Feed**, **destaques por fotógrafo** (círculo com inicial do nome), "Meu rolo", "📸 por {nome}".
 - UI de upload final: **galeria** + **câmera ao vivo** com filtro CSS no preview do vídeo.
 - **Pronto quando:** a página se parecer com um perfil do Instagram e você navegar pelos destaques no celular.
 
-## E6 — Filtros (presets) + reprocess
+## E7 — Filtros (presets) + reprocess
 
 - 5–8 presets com **CSS ≡ sharp** (partindo dos parâmetros observados do flashei: Normal/Dourado/Anos 90/Noite/P&B); escolha na captura e no upload da galeria.
 - Callable `reprocessPhoto`: admin reprocessa falhas; autor troca o filtro depois (nova render, novo nome de arquivo).
 - **Pronto quando:** o que o convidado vê no preview é o que chega no feed.
 
-## E7 — Hardening pro primeiro beta
+## E8 — Hardening pro primeiro beta
 
 - Página de privacidade estática → OAuth consent em **produção** (sai do Testing).
 - Teste em aparelhos reais (um iPhone e um Samsung, como você pediu): login, câmera, HEIC, rede ruim, perda de sessão anônima.
