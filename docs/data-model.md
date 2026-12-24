@@ -8,7 +8,7 @@
 2. **O link é a credencial** — `inviteSlug` (base escolhida pelo admin + sufixo aleatório curto, ex. `meu-casamento-k3x9`) torna a URL `https://<pid>.web.app/e/{slug}` imprevisível. A entrada cria `members/{uid}`, validada pelas rules comparando o slug informado com o do evento.
 3. **Estados e contadores só via Functions** — transições de `status`, paths dos derivados e contadores do evento são escritos apenas pela Cloud Function (Admin SDK ignora rules). O cliente **nunca** escreve status.
 4. **`authorName` congela no upload** — a sessão anônima pode morrer (ITP/evicção), então o nome do autor é gravado no doc da foto no momento do create, nunca via lookup de usuário.
-5. **IDs gerados pelo cliente** — `photoId` é UUID v4 criado no dispositivo (permite criar o doc antes do arquivo e retry idempotente). `eventId` é gerado na criação do evento — formato em aberto na [Q1](#8-questões-em-aberto-decisões-do-mantenedor).
+5. **IDs gerados pelo cliente** — `photoId` é UUID v4 criado no dispositivo (permite criar o doc antes do arquivo e retry idempotente). `eventId` é gerado na criação do evento — formato em aberto na [Q1](#8-questões-em-aberto-e-decisões-registradas).
 6. **Timestamps sempre `serverTimestamp()`** — a rule de create de photos exige `createdAt == request.time`; timestamp de cliente é rejeitado.
 7. **Não existe collection `users`** (por design) — identidade vive no Auth (Google/anônimo), o nome de exibição vive em `members` e nas fotos (`authorName`). Não criar uma no futuro sem decisão explícita.
 
@@ -155,7 +155,7 @@ Notas:
 - **Derivados** (sempre renderizados do original, uma única vez, EXIF rotacionado, GPS/metadados removidos): `thumb-400.webp` (grid), `feed-2048.webp` q85 (feed/fullscreen), `{presetId}-2048.webp` (filtrado). HEIC original fica intacto; decodificação via libheif na Function.
 - **Preset no nome do arquivo**: trocar filtro gera um path/URL novo — o cache do browser nunca serve o render antigo.
 - **Retry do upload**: create-only + leitura pelo dono permitem o fluxo "checa se o objeto já existe (getMetadata) e, se sim, trata como concluído" sem nunca sobrescrever.
-- **Download URLs (token) não passam pelas rules**: `getDownloadURL()` devolve URL com token de acesso — **quem tiver a URL lê o objeto**, membro ou não (e tokens existem para todos os objetos, inclusive originals — nunca expor/servir URL de original). `getBytes()`/`getBlob()` (SDK ≥ 9.5) **são** validados pelas rules, mas exigem CORS no bucket e abrem mão do cache HTTP. Decisão na Q6.
+- **Download URLs (token) não passam pelas rules — trade-off aceito (decisão dez/2026, ver Q6)**: `getDownloadURL()` devolve URL com token de acesso — **quem tiver a URL lê o objeto**, membro ou não, mesmo que as rules mudem depois. As rules protegem o acesso via SDK (upload/download/`getBytes`) e a listagem — **não** as URLs tokenizadas. O token é longo e imprevisível (mesmo nível de sigilo do invite link) e pode ser rotacionado via Admin SDK se um dia precisar. Tokens existem para **todos** os objetos, inclusive originals — nunca expor/servir URL de original. `getBytes()`/`getBlob()` (SDK ≥ 9.5) são a alternativa validada pelas rules (exige CORS no bucket, abre mão do cache HTTP) — plano B documentado.
 - Catch-all: qualquer path fora desses prefixos é negado (`storage.rules` linhas 39–41).
 
 ## 5. Acesso por papel × rules
@@ -195,13 +195,13 @@ Papéis: **visitante** (não autenticado) · **convidado não-membro** (logado, 
 | 24     | `originals read: isAdmin() \|\| uid do path == auth.uid`               | autor, admin    | retry-exists e download do próprio original                    |
 | 25–28  | `originals create: isMember(eventId) + uid do path + <25 MB + image/*` | membro          | upload direto do cliente (E4); guardrails técnicos §4          |
 | 29     | `originals update, delete: if false`                                   | ninguém via SDK | imutabilidade do original (cleanup só via console/gcloud — R9) |
-| 34     | `derived read: isAdmin() \|\| isMember(eventId)`                       | membro, admin   | grid/feed/fullscreen (Q6 define o caminho de download)         |
+| 34     | `derived read: isAdmin() \|\| isMember(eventId)`                       | membro, admin   | grid/feed/fullscreen (Q6: token URLs, decidido)                |
 | 35     | `derived write: if false`                                              | —               | só a Function (Admin SDK) escreve derivados                    |
 | 39–41  | catch-all `read, write: if false`                                      | —               | bloqueia `export/` e qualquer outro path                       |
 
 ### 5.4 Limites e custo das lookups nas rules (verificado na doc oficial, dez/2026)
 
-- `get()`/`exists()` nas rules **executam leituras cobradas** (mesmo se a request for negada) e têm limite por avaliação: **10** acessos para request de doc único ou query, **20** para multi-doc/transações/batches; chamadas atendidas do cache **não contam**.
+- `get()`/`exists()` nas rules **executam leituras cobradas** (mesmo se a request for negada) e têm limite por avaliação: **10** acessos para request de doc único ou query, **20** para multi-doc/transações/batches; chamadas atendidas do cache **não contam**. Nossas rules fazem **1–2 lookups por avaliação** (membership via `exists()`/`get()`) — folga enorme.
 - No feed, cada doc avalia `isMember(resource.data.eventId)` → `exists()` no **mesmo** member doc (mesmo uid + eventId para todas as fotos da query) → cacheado após a primeira → a query passa com folga. **Alerta para o futuro**: uma rule que faça lookup de caminho **diferente por doc** derruba a query no limite de 10/20.
 - Rules do Storage acessam no máximo **2 docs do Firestore por avaliação** — as nossas usam 1 (`firestore.exists(members/…)`) ✓.
 - Custo: cada re-avaliação de listener (`onSnapshot`) refaz o `exists()` → leitura cobrada por snapshot por cliente. Com ~15 convidados, ordens de grandeza abaixo do free tier (50k leituras/dia); monitorar nos betas.
@@ -259,14 +259,14 @@ Política: índices sempre versionados no repo e deployados pelo CI; nunca criad
 - **R8 🟢 Originals: nome de arquivo livre.** O create exige só ≤25 MB + `image/*`; não amarra `{photoId}.{ext}` nem checa o doc da foto (as rules não extraem o photoId do nome com facilidade). Risco aceito — os caps técnicos protegem a fatura.
 - **R9 🟡 Admin não faz update/delete de originals pelas rules** (`if false` é para todos). Intencional (imutabilidade), mas significa que limpeza/recuperação é via console/gcloud com IAM — registrar no runbook (`docs/infra.md`).
 
-## 8. Questões em aberto (decisões do mantenedor)
+## 8. Questões em aberto e decisões registradas
 
 1. **Resolução do link (bloqueia E3 — R1/R2).** Opções: **(a)** callable `resolveInvite(slug)` → `{eventId, name}` via Admin SDK — rules intactas, `eventId` opaco, +1 roundtrip, e dá base para preview do evento antes do sign-in; **(b)** **`eventId` = slug completo** — zero callables, unicidade do slug garantida por construção (R2), mesmo nível de sigilo (o slug já é a credencial e já está na URL), custo: ids longos e a rule de members simplificaria para comparar com o próprio `eventId`. **Recomendo (b) pela simplicidade** (uma peça a menos, unicidade estrutural), com (a) como fallback se o preview pré-login importar.
 2. **Campo `source` (`gallery` \| `camera`)?** Custo ~zero (uma string no create), valor: telemetria dos betas (qual fluxo domina?) e debug. **Recomendo gravar desde a E4** e incluir no `hasOnly` de R4.
 3. **Reprocesso precisa de status intermediário (`processing`)?** Recomendo **não** no V1: `failed → ready` direto, e troca de filtro com status `ready` + paths trocados atomicamente (o listener reage aos paths novos). Reavaliar se o beta mostrar confusão de UI.
 4. **Pendentes do autor: 2º listener ou só fila local?** O listener `eventId + uid` sobrevive a reload/evicção do IndexedDB e ainda serve "Meu rolo" completo (além das páginas já carregadas do feed). Custa o índice (eventId, uid, createdAt). **Recomendo o 2º listener.**
 5. **`photographerCount`: flag no member ou query por uid?** Flag `hasReadyPhoto` escrita pela Function = 1 write idempotente, sem query/índice; query "existe ready deste uid?" custa índice (eventId, uid, status) + leitura por foto. **Recomendo a flag.**
-6. **Imagens do feed: token URLs ou `getBytes`?** Token URLs: cache HTTP bom, mas quem tem a URL lê (rules bypassadas — vale para **todos** os objetos, inclusive originals). `getBytes`: rules valem de verdade, mas exige CORS no bucket (infra) e abre mão do cache HTTP. **Recomendo token URLs para `derived/`** (grupo pequeno; o link já é a credencial; preset no nome do arquivo já invalida cache em troca de filtro), mantendo as rules como defesa em profundidade e **nunca** expondo URLs de originals. Registrar a decisão (e CORS, se inverter) no `docs/infra.md`.
+6. **Imagens do feed: token URLs ou `getBytes`? — DECIDIDO (dez/2026, coordenação): trade-off aceito.** Derivados são servidos por token URLs (`getDownloadURL`): cache HTTP bom e zero infra extra; em troca, quem tem a URL lê o objeto — as rules não alcançam URLs tokenizadas (protegem acesso via SDK e listagem, §4). Aceitável porque o evento é entre amigos, o token é longo e imprevisível (mesmo nível de sigilo do invite link) e é **rotacionável via Admin SDK** se um dia precisar. **URLs de originals nunca são expostas/servidas.** `getBytes()` + CORS no bucket fica registrado como plano B; validar cache/perf nos betas.
 7. **Deleção/moderação.** V1 não tem fluxos de moderação (§1). Delete de photo pelo admin: hard delete + órfãos aceitos (R6), ou flag `hidden` (reversível, "nenhuma foto perdida")? **Recomendo flag apenas se o beta pedir.**
 8. **Campos opcionais a confirmar** antes do `hasOnly` (R4): (i) `width`/`height` no photo doc — **recomendo** (grid sem layout shift); (ii) member: `name` (**recomendo gravar sempre** — admin vê quem entrou), `joinedAt` (recomendo), `provider` (opcional); (iii) `eventDate` no event (header E6 — recomendado, nullable).
 
