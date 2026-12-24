@@ -1,4 +1,5 @@
 import { type FirebaseOptions, initializeApp } from "firebase/app";
+import { getAuth } from "firebase/auth";
 
 // Preencha via .env.local (copie de .env.example).
 // authDomain DEVE ser o mesmo domínio usado nos links dos eventos
@@ -13,3 +14,6 @@ const firebaseConfig: FirebaseOptions = {
 };
 
 export const app = initializeApp(firebaseConfig);
+
+// Instância única de Auth — authDomain igual ao domínio dos links (ver acima).
+export const auth = getAuth(app);
