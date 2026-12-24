@@ -19,16 +19,19 @@ A private photo-sharing site for the user's wedding, with the main functions of 
 ## Status
 
 **Decided by the user**
+
 - Firebase (GCP) for the whole stack, over a VPS or Cloudflare.
 - Firebase's free domain, so no domain purchase.
 
 **Proposed, not yet confirmed by the user**
+
 - The photo-processing design below.
 - React + Vite frontend.
 - São Paulo region (`southamerica-east1`).
 - Videos left out of version 1.
 
 **Open questions**
+
 1. What is the Firebase project ID?
 2. Fixed filter presets (5-8, recommended) or adjustable sliders?
 3. What is the second admin email?
@@ -57,6 +60,7 @@ Principle: the original is uploaded first and never changed. Every other file is
 5. The function sets the status to `ready` or `failed`. The feed shows only `ready` photos; the uploader sees their own pending ones.
 
 Other details:
+
 - **Filters:** CSS preview on the phone, final render on the server from a matching preset. This replaced an earlier idea of rendering in the browser, because iOS Safari's canvas limit (about 16.7 million pixels) is below the size of many iPhone photos.
 - **Copies:** apply EXIF rotation, and strip GPS and other metadata. The original keeps its metadata.
 - **Function settings:** 1-2 GiB memory, retries on, about 10 instances at most.
@@ -90,12 +94,14 @@ These correct or complete what was said in the chat:
 ## Next steps
 
 **User, in the Firebase and Google Cloud consoles**
+
 1. Create the project with a carefully chosen ID.
 2. Upgrade to the Blaze plan and add a budget alert (US$10 suggested). It only warns; it doesn't stop spending.
 3. Confirm the region, then create Firestore and Storage. The region can't be changed afterwards.
 4. Turn on Google sign-in and set the OAuth consent screen to "In production".
 
 **Next session**
+
 1. Get answers to the open questions and confirm the processing design.
 2. Review flashei's tutorial and the user's notes on its screens.
 3. Design the Firestore collections (`events`, `photos`, `users`, plus event membership) and the Storage layout.

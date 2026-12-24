@@ -24,18 +24,19 @@ Guia para agentes de IA (e humanos) trabalhando neste repositório. **Leia este 
 
 Plataforma: **GCP via Firebase** (login do Google, domínio grátis, Functions, banco e infra).
 
-| Camada | Escolha | Status |
-|---|---|---|
-| Hosting do frontend | Firebase Hosting; links usam `<project-id>.web.app` (idem `authDomain`) | ✅ decidido |
-| Login | Firebase Auth — Google Sign-In (principal) + **anônimo com nome** (fallback p/ convidados sem Google) | ✅ decidido |
-| Banco de dados | Cloud Firestore | ✅ decidido |
-| Arquivos/imagens | Cloud Storage for Firebase (bucket default `*.firebasestorage.app`) | ✅ decidido |
-| Workers / processamento de imagem | Cloud Functions (Node.js + `sharp`) disparadas por upload no Storage | ✅ decidido |
-| Framework frontend | **React + Vite (SPA)** — feed tipo Instagram, app privado sem necessidade de SSR/SEO | ✅ decidido |
-| Região | **us-central1** para Firestore, Storage e Functions (as cotas grátis de Storage só existem em `us-*`) | ✅ decidido |
-| Filtros | **5–8 presets fixos**; preview CSS no cliente, render final no servidor | ✅ decidido |
-| CI/CD | GitHub Actions (repo público → runners standard sem custo) | ✅ decidido |
-| Package manager / monorepo | pnpm workspaces (provável) | ⏳ confirmar no scaffold |
+| Camada                            | Escolha                                                                                               | Status      |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------- |
+| Hosting do frontend               | Firebase Hosting; links usam `<project-id>.web.app` (idem `authDomain`)                               | ✅ decidido |
+| Login                             | Firebase Auth — Google Sign-In (principal) + **anônimo com nome** (fallback p/ convidados sem Google) | ✅ decidido |
+| Banco de dados                    | Cloud Firestore                                                                                       | ✅ decidido |
+| Arquivos/imagens                  | Cloud Storage for Firebase (bucket default `*.firebasestorage.app`)                                   | ✅ decidido |
+| Workers / processamento de imagem | Cloud Functions (Node.js + `sharp`) disparadas por upload no Storage                                  | ✅ decidido |
+| Framework frontend                | **React + Vite (SPA)** — feed tipo Instagram, app privado sem necessidade de SSR/SEO                  | ✅ decidido |
+| Região                            | **us-central1** para Firestore, Storage e Functions (as cotas grátis de Storage só existem em `us-*`) | ✅ decidido |
+| Filtros                           | **5–8 presets fixos**; preview CSS no cliente, render final no servidor                               | ✅ decidido |
+| CI/CD                             | GitHub Actions (repo público → runners standard sem custo)                                            | ✅ decidido |
+| Package manager / monorepo        | pnpm 12 workspaces — `apps/web` + `apps/functions`                                                    | ✅ decidido |
+| Lint/format                       | Biome 2 (um binário para lint + format; pre-commit rápido)                                            | ✅ decidido |
 
 ## 4. Arquitetura (decidida)
 
@@ -64,12 +65,12 @@ Detalhes importantes:
 
 ## 5. Ambientes
 
-| Ambiente | Onde | Deploy |
-|---|---|---|
-| local | Firebase Emulator Suite (Auth, Firestore, Storage, Functions) — custo zero | — |
-| teste por tarefa | Firebase Hosting **preview channel** por tarefa grande/PR — URL própria postada no PR | automático no PR |
-| staging | Projeto Firebase separado (ex.: `click-staging`) | automático a cada merge em `develop` |
-| produção | Projeto Firebase separado — **ID imutável e globalmente único** (define o domínio `<pid>.web.app` dos links; decidir antes de compartilhar qualquer link) | por tag `v*` / merge em `main`, via GitHub environment `production` |
+| Ambiente         | Onde                                                                                                                                                      | Deploy                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| local            | Firebase Emulator Suite (Auth, Firestore, Storage, Functions) — custo zero                                                                                | —                                                                   |
+| teste por tarefa | Firebase Hosting **preview channel** por tarefa grande/PR — URL própria postada no PR                                                                     | automático no PR                                                    |
+| staging          | Projeto Firebase separado (ex.: `click-staging`)                                                                                                          | automático a cada merge em `develop`                                |
+| produção         | Projeto Firebase separado — **ID imutável e globalmente único** (define o domínio `<pid>.web.app` dos links; decidir antes de compartilhar qualquer link) | por tag `v*` / merge em `main`, via GitHub environment `production` |
 
 - **Cada tarefa grande gera uma versão própria de teste**: preview channel do Hosting por PR (`--expires 30d` durante os betas; o default é 7d). Preview cobre o frontend — Functions/Firestore são compartilhados com o projeto de staging.
 - **Nunca** apontar local/staging para dados/config de produção.
@@ -108,11 +109,11 @@ Detalhes importantes:
 
 O mantenedor usa agentes/serviços diferentes para tarefas diferentes. Lineup atual:
 
-| Serviço | Plano | Papel típico |
-|---|---|---|
-| **OpenCode** (GLM) | — | **Creator**: implementação principal, tarefas maiores, refactors, coordenação do repo |
-| **Codex** (GPT) | Go (pago, com quota) | **Reviewer / tarefas menores**: review de PRs, segunda opinião, correções pontuais |
-| **Gemini** | free | **GCP/Firebase**: dúvidas, configuração e troubleshooting da plataforma; também tarefas menores e reviews |
+| Serviço            | Plano                | Papel típico                                                                                              |
+| ------------------ | -------------------- | --------------------------------------------------------------------------------------------------------- |
+| **OpenCode** (GLM) | —                    | **Creator**: implementação principal, tarefas maiores, refactors, coordenação do repo                     |
+| **Codex** (GPT)    | Go (pago, com quota) | **Reviewer / tarefas menores**: review de PRs, segunda opinião, correções pontuais                        |
+| **Gemini**         | free                 | **GCP/Firebase**: dúvidas, configuração e troubleshooting da plataforma; também tarefas menores e reviews |
 
 Diretrizes de uso:
 
@@ -136,8 +137,6 @@ Independentemente do modelo, todo agente deve:
 
 ## 10. Decisões abertas
 
-- Lint/format: ESLint + Prettier vs. Biome (definir no scaffold).
-- Package manager/monorepo: pnpm workspaces (provável).
 - Idioma de commits e código (proposta: código em inglês, docs em pt-BR).
 - UI/visual "tipo Instagram/flashei": aguardando as referências do flashei (conta free planejada para estudar as telas).
 
@@ -145,7 +144,18 @@ Informações pendentes do mantenedor: **ID do projeto Firebase** (imutável, de
 
 ## 11. Comandos
 
-A preencher quando o scaffold existir (ex.: `pnpm install`, `pnpm lint`, `pnpm test`, `pnpm build`, `firebase emulators:start`). Deploy sempre via CI.
+Raiz (pnpm workspace — `apps/web` e `apps/functions`):
+
+- `pnpm install` — dependências
+- `pnpm lint` — biome (format + lint)
+- `pnpm format` — `biome check --write`
+- `pnpm typecheck` — `tsc --noEmit` em todos os packages
+- `pnpm test` — vitest
+- `pnpm build` — web (vite) + functions (tsc)
+- `pnpm --filter @click/web dev` — vite dev server
+- `pnpm emu` — build web + Firebase Emulator Suite (projeto local `demo-click`; UI em <http://localhost:4000>)
+
+Deploy sempre via CI (preview por PR / staging / produção); nunca manual.
 
 ## 12. Referências
 

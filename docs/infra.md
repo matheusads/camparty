@@ -10,10 +10,10 @@
 
 ## Projetos Firebase
 
-| Projeto | ID | Plano | Região | Função | Status |
-|---|---|---|---|---|---|
+| Projeto  | ID                                                              | Plano | Região      | Função                        | Status        |
+| -------- | --------------------------------------------------------------- | ----- | ----------- | ----------------------------- | ------------- |
 | produção | a definir — define o domínio `<pid>.web.app` impresso nos links | Blaze | us-central1 | app do casamento (08/01/2027) | ❌ não criado |
-| staging | a definir (ex.: `click-staging`) | Blaze | us-central1 | testes + eventos beta | ❌ não criado |
+| staging  | a definir (ex.: `click-staging`)                                | Blaze | us-central1 | testes + eventos beta         | ❌ não criado |
 
 ## Checklist de bootstrap (executar por projeto)
 
@@ -31,6 +31,18 @@
 - **Versionado no repo (deploy via CI):** `firebase.json`, regras de segurança, índices, código e config das functions.
 - **Manual (documentar aqui a cada passo):** criação de projetos, billing/alertas, OAuth consent screen, secrets, service accounts, buckets de backup, custom claims.
 
+## Secrets e vars esperados pelo CI
+
+Os workflows (`ci.yml`, `preview.yml`, `deploy-staging.yml`, `deploy-production.yml`) ficam inertes até existir o projeto Firebase. Quando ele existir, configurar no GitHub:
+
+| Onde          | Nome                                  | Valor                                                                                       |
+| ------------- | ------------------------------------- | ------------------------------------------------------------------------------------------- |
+| repo variable | `FIREBASE_STAGING_PROJECT_ID`         | ID do projeto de staging (liga os deploys de preview/staging)                               |
+| repo variable | `FIREBASE_PROJECT_ID`                 | ID do projeto de produção (liga o deploy por tag)                                           |
+| secret        | `FIREBASE_SERVICE_ACCOUNT_STAGING`    | JSON da service account de deploy (gerar com `firebase init hosting:github` ou console IAM) |
+| secret        | `FIREBASE_SERVICE_ACCOUNT_PRODUCTION` | idem, produção                                                                              |
+
 ## Changelog
 
 - **2026-12-24** — Documento criado. Nada provisionado; decisões de stack/arquitetura registradas no `AGENTS.md` (região us-central1, Blaze, link como credencial de acesso, login Google + anônimo).
+- **2026-12-24** — Scaffold do repo: monorepo pnpm (`apps/web`, `apps/functions`), Biome, husky + lint-staged + commitlint, Vitest, configs Firebase (rules/índices/emulators com projeto local `demo-click`) e workflows de CI/preview/staging/produção (inertes até as vars/secrets acima). Deps com build script aprovadas em `pnpm-workspace.yaml` (`allowBuilds`).
