@@ -9,10 +9,12 @@ import { setGlobalOptions } from "firebase-functions/v2/options";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onObjectFinalized } from "firebase-functions/v2/storage";
 import { isAdminEmail, parseAdminEmails } from "./admin-claims";
+import { saveDerivatives } from "./derived-store";
 import { isOrphaned, ORPHAN_TTL_HOURS, orphanCutoff } from "./orphans";
 import { derivedPaths, parseOriginalPath } from "./paths";
 import { renderDerivatives } from "./pipeline";
 import { normalizePresetId } from "./presets";
+import { runReprocess } from "./reprocess";
 import { claimProcessing, decideUpload, markFailed } from "./upload-guard";
 
 // Admin SDK: inicializa uma vez por instância (module load).
@@ -27,12 +29,6 @@ setGlobalOptions({ region: "us-central1", maxInstances: 10 });
 // `.env.<projectId>` a partir do secret `ADMIN_EMAILS`; o default vazio
 // deixa local/emulator sem admins quando não há .env.local.
 const ADMIN_EMAILS = defineString("ADMIN_EMAILS", { default: "" });
-
-/** Opções de upload dos derivados: WebP, upload simples (sem multipart). */
-const SAVE_DERIVED: { contentType: string; resumable: boolean } = {
-  contentType: "image/webp",
-  resumable: false,
-};
 
 /**
  * A peça que transforma upload em foto visível (E5, AGENTS.md §4): dispara no
@@ -120,7 +116,8 @@ export const processPhotoUpload = onObjectFinalized(
     // finalize passam juntas pela decisão acima (ambas veem 'uploading') —
     // só uma ganha esta transição para 'processing' e paga o
     // download/render; a outra retorna aqui, sem gastar nada.
-    if (!(await claimProcessing(db, photoRef))) {
+    const claim = await claimProcessing(db, photoRef);
+    if (!claim.won) {
       return;
     }
 
@@ -146,14 +143,7 @@ export const processPhotoUpload = onObjectFinalized(
       // seria pior que um 'failed' reprocessável. Paths idênticos em retry —
       // conteúdo determinístico, último write vence, sem efeito visível.
       const paths = derivedPaths(eventId, photoId, presetId);
-      const uploads: Promise<void>[] = [
-        bucket.file(paths.thumb).save(rendered.thumb, SAVE_DERIVED),
-        bucket.file(paths.feed).save(rendered.feed, SAVE_DERIVED),
-      ];
-      if (paths.filtered && rendered.filtered) {
-        uploads.push(bucket.file(paths.filtered).save(rendered.filtered, SAVE_DERIVED));
-      }
-      await Promise.all(uploads);
+      await saveDerivatives(bucket, paths, rendered);
 
       // Transação: status + contadores atômicos. Um evento concorrente
       // (ou reentrega) vê 'ready' e não incrementa duas vezes.
@@ -209,6 +199,28 @@ export const processPhotoUpload = onObjectFinalized(
     }
   },
 );
+
+/**
+ * Callable `reprocessPhoto({ photoId, presetId? })` (E7, AGENTS.md §4/R3):
+ * a única via para trocar o filtro de uma foto ou reprocessar uma falha —
+ * editar o doc não dispara o trigger do Storage, então todo re-render passa
+ * por aqui. Re-renderiza **do original** (nunca de derivado), reusando o
+ * pipeline e o lock `processing` da E5; derivados sobem antes do status e a
+ * transação final é reads-before-writes com contadores idempotentes (foto
+ * que já estava `ready` não conta de novo).
+ *
+ * Auth: admin (claim) ou autor (`photo.uid`). Docs de reparo da trigger
+ * (autor null, sem originalPath) são reprocessáveis só pelo admin, que
+ * completa os campos ausentes — ver `reprocess.ts` para a matriz completa.
+ *
+ * Mesmo perfil da trigger: HEIC 48 MP no re-render → 2 GiB / 120s.
+ */
+export const reprocessPhoto = onCall({ memory: "2GiB", timeoutSeconds: 120 }, async (request) => {
+  const caller = request.auth
+    ? { uid: request.auth.uid, admin: request.auth.token.admin === true }
+    : null;
+  return runReprocess({ db: getFirestore(), bucket: getStorage().bucket() }, request.data, caller);
+});
 
 /**
  * Órfãos (§4): docs `uploading` parados há mais de 48h viram `failed`

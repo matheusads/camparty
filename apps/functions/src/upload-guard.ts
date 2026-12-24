@@ -128,11 +128,43 @@ export function decideUpload(facts: UploadFacts, path: UploadPathFacts): UploadD
 }
 
 /**
- * Pode assumir o lock de processamento? Não quando o status é terminal
- * (`ready`) ou ocupado (`processing` — outra invocação renderizando).
+ * Pode assumir o lock de processamento? Não quando o status está ocupado
+ * (`processing` — outra invocação renderizando). Para a trigger, `ready`
+ * também é terminal (reentrega de finalize nunca re-renderiza); para o
+ * reprocesso (E7, `claimReady`) `ready` é apenas "já contada" e PODE ser
+ * assumido — troca de filtro/retry do admin re-renderiza justamente fotos
+ * prontas.
  */
-export function canClaimProcessing(currentStatus: unknown): boolean {
-  return currentStatus !== "ready" && currentStatus !== "processing";
+export function canClaimProcessing(currentStatus: unknown, claimReady = false): boolean {
+  if (currentStatus === "processing") {
+    return false;
+  }
+  return claimReady || currentStatus !== "ready";
+}
+
+export interface ClaimProcessingOptions {
+  /**
+   * E7 (reprocesso): permite assumir o lock de uma foto `ready` — a
+   * transição fica `ready → processing → ready` com paths novos. A trigger
+   * NUNCA usa isto: para ela `ready` é terminal (idempotência do finalize).
+   */
+  claimReady?: boolean;
+  /**
+   * Campos gravados NA MESMA transação da transição para `processing` —
+   * usados pelo reprocesso para completar docs de reparo (ex.:
+   * `originalPath` resolvido por listagem) atomicamente com o lock.
+   */
+  extraUpdate?: Record<string, unknown>;
+}
+
+export interface ProcessingClaim {
+  /** `true` = assumiu o lock (status agora `processing`). */
+  won: boolean;
+  /**
+   * Status imediatamente antes do claim — `ready` significa foto JÁ contada
+   * nos contadores do evento (E7: re-render não incrementa de novo).
+   */
+  previousStatus: unknown;
 }
 
 /**
@@ -150,17 +182,52 @@ export function canClaimProcessing(currentStatus: unknown): boolean {
 export async function claimProcessing(
   db: Firestore,
   photoRef: DocumentReference<DocumentData>,
-): Promise<boolean> {
+  options: ClaimProcessingOptions = {},
+): Promise<ProcessingClaim> {
   return db.runTransaction(async (tx) => {
-    const current = (await tx.get(photoRef)).data()?.status;
-    if (!canClaimProcessing(current)) {
-      return false;
+    const previousStatus = (await tx.get(photoRef)).data()?.status;
+    if (!canClaimProcessing(previousStatus, options.claimReady)) {
+      return { won: false, previousStatus };
     }
     tx.update(photoRef, {
       status: "processing",
       processingAt: FieldValue.serverTimestamp(),
+      ...(options.extraUpdate ?? {}),
     });
-    return true;
+    return { won: true, previousStatus };
+  });
+}
+
+/**
+ * Falha do reprocesso (E7) de foto que JÁ estava `ready` ao assumir o lock:
+ * devolve o status a `ready` em vez de marcar `failed`. Dois motivos:
+ *
+ * 1. **Contadores** — `photoCount`/photographers já contaram esta foto; se
+ *    ela regredisse a `failed`, o próximo reprocesso bem-sucedido contaria
+ *    2× (o caminho `failed → ready` assume "nunca foi contada"). Sempre
+ *    `ready` = a foto fica exatamente onde os contadores dizem que está.
+ * 2. **Nenhuma foto some do feed** — os derivados antigos seguem no doc e no
+ *    bucket; uma troca de filtro que falhou não esconde a foto, só não
+ *    aplica (o chamador vê o erro e pode tentar de novo).
+ *
+ * Transacional como `markFailed`: se o status atual JÁ é `ready` (algo
+ * concorrente completou), não escreve nada — nunca reverte um `ready`.
+ */
+export async function restoreReady(
+  db: Firestore,
+  photoRef: DocumentReference<DocumentData>,
+  message: string,
+): Promise<void> {
+  console.error(
+    `Reprocesso falhou; ${photoRef.path} devolvida a 'ready' (derivados antigos mantidos):`,
+    message,
+  );
+  await db.runTransaction(async (tx) => {
+    const current = (await tx.get(photoRef)).data()?.status;
+    if (current === "ready") {
+      return;
+    }
+    tx.update(photoRef, { status: "ready" });
   });
 }
 

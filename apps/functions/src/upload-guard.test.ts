@@ -6,6 +6,7 @@ import {
   decideUpload,
   failedUpdate,
   markFailed,
+  restoreReady,
   type UploadFacts,
 } from "./upload-guard";
 
@@ -175,7 +176,13 @@ function fakeFirestore(initial: Record<string, Record<string, unknown> | undefin
     },
   } as unknown as Firestore;
   const photoRef = { path: "photos/p1" } as unknown as DocumentReference<DocumentData>;
-  return { db, photoRef, committed, status: () => docs.get("photos/p1")?.status };
+  return {
+    db,
+    photoRef,
+    committed,
+    status: () => docs.get("photos/p1")?.status,
+    doc: (path: string) => docs.get(path),
+  };
 }
 
 describe("failedUpdate — transição condicional", () => {
@@ -262,8 +269,8 @@ describe("claimProcessing — lock anti-duplicação (review E5)", () => {
     const fake = fakeFirestore({ "photos/p1": { status: "uploading" } });
     const first = await claimProcessing(fake.db, fake.photoRef);
     const second = await claimProcessing(fake.db, fake.photoRef);
-    expect(first).toBe(true);
-    expect(second).toBe(false);
+    expect(first).toEqual({ won: true, previousStatus: "uploading" });
+    expect(second).toEqual({ won: false, previousStatus: "processing" });
     expect(fake.status()).toBe("processing");
     expect(fake.committed).toHaveLength(1); // só a 1ª escreveu
     expect(fake.committed[0]?.data).toMatchObject({ status: "processing" });
@@ -271,14 +278,96 @@ describe("claimProcessing — lock anti-duplicação (review E5)", () => {
 
   it("reentrega de foto 'failed' re-processa: failed é claimable", async () => {
     const fake = fakeFirestore({ "photos/p1": { status: "failed" } });
-    expect(await claimProcessing(fake.db, fake.photoRef)).toBe(true);
+    expect(await claimProcessing(fake.db, fake.photoRef)).toEqual({
+      won: true,
+      previousStatus: "failed",
+    });
     expect(fake.status()).toBe("processing");
   });
 
   it("'ready' não é claimable — terminou, não re-renderiza", async () => {
     const fake = fakeFirestore({ "photos/p1": { status: "ready" } });
-    expect(await claimProcessing(fake.db, fake.photoRef)).toBe(false);
+    expect(await claimProcessing(fake.db, fake.photoRef)).toEqual({
+      won: false,
+      previousStatus: "ready",
+    });
     expect(fake.committed).toEqual([]);
+    expect(fake.status()).toBe("ready");
+  });
+});
+
+describe("claimProcessing — reprocesso E7 (claimReady + extraUpdate)", () => {
+  it("claimReady assume foto 'ready' (troca de filtro) e devolve o status anterior", async () => {
+    const fake = fakeFirestore({ "photos/p1": { status: "ready" } });
+    const claim = await claimProcessing(fake.db, fake.photoRef, { claimReady: true });
+    expect(claim).toEqual({ won: true, previousStatus: "ready" });
+    expect(fake.status()).toBe("processing");
+  });
+
+  it("claimReady NÃO assume 'processing' — o lock vale para o reprocesso também", async () => {
+    const fake = fakeFirestore({ "photos/p1": { status: "processing" } });
+    expect(await claimProcessing(fake.db, fake.photoRef, { claimReady: true })).toEqual({
+      won: false,
+      previousStatus: "processing",
+    });
+    expect(fake.committed).toEqual([]);
+  });
+
+  it("extraUpdate é gravado na MESMA transação do lock (completação de doc de reparo)", async () => {
+    const fake = fakeFirestore({ "photos/p1": { status: "failed", authorName: null } });
+    const claim = await claimProcessing(fake.db, fake.photoRef, {
+      claimReady: true,
+      extraUpdate: { originalPath: "originals/e1/u1/p1.heic" },
+    });
+    expect(claim.won).toBe(true);
+    expect(fake.committed).toEqual([
+      {
+        path: "photos/p1",
+        data: {
+          status: "processing",
+          processingAt: expect.anything(),
+          originalPath: "originals/e1/u1/p1.heic",
+        },
+      },
+    ]);
+    expect(fake.status()).toBe("processing");
+  });
+});
+
+describe("restoreReady — falha do reprocesso de foto que JÁ estava ready (E7)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("holder do lock volta a 'ready' — derivados antigos intocados (foto não some do feed)", async () => {
+    const fake = fakeFirestore({
+      "photos/p1": {
+        status: "processing",
+        derivatives: { thumb: "derived/e1/p1/thumb.webp", feed: "derived/e1/p1/feed.webp" },
+      },
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await restoreReady(fake.db, fake.photoRef, "render falhou");
+    expect(fake.status()).toBe("ready");
+    expect(fake.committed).toEqual([{ path: "photos/p1", data: { status: "ready" } }]);
+    expect(fake.doc("photos/p1")?.derivatives).toEqual({
+      thumb: "derived/e1/p1/thumb.webp",
+      feed: "derived/e1/p1/feed.webp",
+    });
+  });
+
+  it("NÃO sobrescreve um 'ready' concorrente", async () => {
+    const fake = fakeFirestore({ "photos/p1": { status: "ready" } });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await restoreReady(fake.db, fake.photoRef, "chegou tarde");
+    expect(fake.committed).toEqual([]);
+    expect(fake.status()).toBe("ready");
+  });
+
+  it("'failed' roubado no meio (sweep de órfãos) volta a 'ready' — a foto já estava contada", async () => {
+    const fake = fakeFirestore({ "photos/p1": { status: "failed" } });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await restoreReady(fake.db, fake.photoRef, "lock roubado pelo sweep");
     expect(fake.status()).toBe("ready");
   });
 });
@@ -293,5 +382,12 @@ describe("canClaimProcessing — matriz pura", () => {
   it("ready (terminal) e processing (outra invocação) não", () => {
     expect(canClaimProcessing("ready")).toBe(false);
     expect(canClaimProcessing("processing")).toBe(false);
+  });
+
+  it("claimReady (E7): ready passa a ser claimable; processing segue bloqueado", () => {
+    expect(canClaimProcessing("ready", true)).toBe(true);
+    expect(canClaimProcessing("processing", true)).toBe(false);
+    expect(canClaimProcessing("uploading", true)).toBe(true);
+    expect(canClaimProcessing("failed", true)).toBe(true);
   });
 });
