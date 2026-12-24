@@ -1,4 +1,4 @@
-# Camparty
+# CamParty
 
 Álbum de fotos colaborativo para eventos: convidados entram por um link privado, adicionam fotos, aplicam filtros e navegam pelo álbum. Caso de uso real: casamento em 08/01/2027, com eventos beta antes.
 
