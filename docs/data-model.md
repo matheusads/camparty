@@ -1,14 +1,14 @@
 # Modelo de dados — referência (E1a)
 
-> Fonte da verdade do **Firestore + Cloud Storage** do Camparty. Baseline v1 (dez/2026), derivado do `AGENTS.md` §4 e das rules versionadas no commit `34049d2` (`firestore.rules`, `storage.rules`, `firestore.indexes.json`) — os números de linha citados abaixo referem-se a esse baseline. Toda feature que criar/alterar **campo, índice ou rule atualiza este doc no mesmo PR** (ritual §7 do AGENTS.md); nada é criado direto no console.
+> Fonte da verdade do **Firestore + Cloud Storage** do Camparty. Baseline **v2** (dez/2026), derivado do `AGENTS.md` §4 e das rules versionadas: `firestore.rules` **v2** (commit `c03ca17`, já deployada no staging) e `storage.rules` + `firestore.indexes.json` (v1, inalterados) — os números de linha citados referem-se a esses arquivos. As decisões do mantenedor (dez/2026) aparecem marcadas **DECIDIDO / APROVADO / ADIADO** no texto. Toda feature que criar/alterar **campo, índice ou rule atualiza este doc no mesmo PR** (ritual §7 do AGENTS.md); nada é criado direto no console.
 
 ## 1. Princípios do modelo
 
 1. **O original é sagrado** — subido uma única vez, create-only nas rules (nunca overwrite/delete); todo derivado é cópia reconstruível a partir dele, renderizada uma única vez, sem re-compressão intermediária.
-2. **O link é a credencial** — `inviteSlug` (base escolhida pelo admin + sufixo aleatório curto, ex. `meu-casamento-k3x9`) torna a URL `https://<pid>.web.app/e/{slug}` imprevisível. A entrada cria `members/{uid}`, validada pelas rules comparando o slug informado com o do evento.
+2. **O link é a credencial** — o **`eventId` É o slug completo** (decidido, Q1-b): base escolhida pelo admin + sufixo aleatório curto, ex. `meu-casamento-k3x9`, usado como doc id e na URL `https://<pid>.web.app/e/{slug}`. Quem tem o id lê o evento (`get` por id é público; `list` negado — sem enumeração). A entrada cria `members/{uid}`, validada por rules que comparam o slug informado com o próprio `eventId`.
 3. **Estados e contadores só via Functions** — transições de `status`, paths dos derivados e contadores do evento são escritos apenas pela Cloud Function (Admin SDK ignora rules). O cliente **nunca** escreve status.
 4. **`authorName` congela no upload** — a sessão anônima pode morrer (ITP/evicção), então o nome do autor é gravado no doc da foto no momento do create, nunca via lookup de usuário.
-5. **IDs gerados pelo cliente** — `photoId` é UUID v4 criado no dispositivo (permite criar o doc antes do arquivo e retry idempotente). `eventId` é gerado na criação do evento — formato em aberto na [Q1](#8-questões-em-aberto-e-decisões-registradas).
+5. **IDs gerados pelo cliente** — `photoId` é UUID v4 criado no dispositivo (permite criar o doc antes do arquivo e retry idempotente). `eventId` é o slug completo, gerado na criação do evento (decidido, Q1-b — [§8](#8-questões-em-aberto-e-decisões-registradas)).
 6. **Timestamps sempre `serverTimestamp()`** — a rule de create de photos exige `createdAt == request.time`; timestamp de cliente é rejeitado.
 7. **Não existe collection `users`** (por design) — identidade vive no Auth (Google/anônimo), o nome de exibição vive em `members` e nas fotos (`authorName`). Não criar uma no futuro sem decisão explícita.
 
@@ -26,7 +26,7 @@ flowchart LR
 
 | Coleção / prefixo                      | O que é                                                                                                                        | Escopo        |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------- |
-| `events/{eventId}`                     | o evento (casamento/festa) e seus contadores                                                                                   | doc           |
+| `events/{eventId}` (= slug)            | o evento (casamento/festa) e seus contadores — **doc id é o slug completo** (Q1-b)                                             | doc           |
 | `events/{eventId}/members/{uid}`       | entrada do convidado (a "credencial" consumada)                                                                                | subcollection |
 | `photos/{photoId}`                     | uma foto por doc, **collection raiz** (não subcollection de evento: um único índice composto serve o feed de todos os eventos) | collection    |
 | `config/{docId}`                       | config operacional (ex.: slugs reservados)                                                                                     | collection    |
@@ -36,62 +36,62 @@ flowchart LR
 
 ### 3.1 `events/{eventId}`
 
-Criado pelo cliente do admin (custom claim `admin`, §5). Lido por membros (header do álbum, stats, listener para contadores em tempo real) e pelo admin (listagem em `/admin`).
+Criado pelo cliente do admin (custom claim `admin`, §5). **Doc id = slug completo** (decidido, Q1-b): o `eventId` é o próprio `meu-casamento-k3x9` da URL — o link resolve direto no doc, sem tradução. Legível por `get` por **qualquer um** que tenha o id (inclusive sem sign-in — serve de preview e validação do link na E3); `list` é negado (sem enumeração). Membros ouvem os contadores em tempo real; admin lista em `/admin`.
 
-| Campo               | Tipo              | Quem escreve          | Descrição                                                                                                         |
-| ------------------- | ----------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `name`              | string            | admin (create)        | nome exibido no header do álbum                                                                                   |
-| `inviteSlug`        | string            | admin (create)        | slug completo (base + sufixo aleatório) — **imutável, precisa ser único** (hoje não garantido — ver R2/Q1)        |
-| `eventDate`         | timestamp \| null | admin (create/update) | data do evento para o header (E6) — opcional (Q8)                                                                 |
-| `photoCount`        | int               | **Function**          | nº de fotos `ready` (incrementa na transição →ready; reprocesso não conta duas vezes — idempotente por transição) |
-| `photographerCount` | int               | **Function**          | nº de fotógrafos distintos com ≥1 foto `ready` (mecânica em Q5)                                                   |
-| `createdAt`         | timestamp         | admin (create)        | `serverTimestamp()` (não exigido pela rule em events — R7)                                                        |
-| `createdBy`         | string            | admin (create)        | uid do admin que criou (auditoria)                                                                                |
+| Campo               | Tipo              | Quem escreve          | Descrição                                                                                                                                                   |
+| ------------------- | ----------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`              | string            | admin (create)        | nome exibido no header do álbum                                                                                                                             |
+| `inviteSlug`        | string            | admin (create)        | slug completo — **imutável e único por construção**: a rule de create exige `inviteSlug == eventId` (igual ao id do doc; espelho explícito p/ legibilidade) |
+| `eventDate`         | timestamp \| null | admin (create/update) | data do evento para o header (E6) — opcional (Q8)                                                                                                           |
+| `photoCount`        | int               | **Function**          | nº de fotos `ready` (incrementa na transição →ready; reprocesso não conta duas vezes — idempotente por transição)                                           |
+| `photographerCount` | int               | **Function**          | nº de fotógrafos distintos com ≥1 foto `ready` (mecânica em Q5)                                                                                             |
+| `createdAt`         | timestamp         | admin (create)        | `serverTimestamp()` (não exigido pela rule em events — R7)                                                                                                  |
+| `createdBy`         | string            | admin (create)        | uid do admin que criou (auditoria)                                                                                                                          |
 
-Acesso (rules, linhas 23–24): **read** para membro do evento ou admin; **create/update/delete** só admin. Os contadores são escritos pela Function via Admin SDK; tecnicamente o cliente admin também poderia escrevê-los (confiança total no admin, sem validação de campos em events — R7).
+Acesso (rules v2, linhas 26–31): **get** por id para qualquer um que saiba o slug (`allow get: if true` — o id imprevisível é a credencial; expõe nome/data/contadores, sem dado sensível); **list negado**; **create** só admin, exigindo `inviteSlug == eventId` e `name is string`; **update/delete** só admin. Os contadores são escritos pela Function via Admin SDK; tecnicamente o cliente admin também poderia escrevê-los (confiança total no admin — R7).
 
 ### 3.2 `events/{eventId}/members/{uid}`
 
 A entrada do convidado. Doc id = `uid` do Auth (anônimo ou Google — para as rules, anônimo logado é um convidado normal).
 
-| Campo           | Tipo                      | Quem escreve       | Descrição                                                                             |
-| --------------- | ------------------------- | ------------------ | ------------------------------------------------------------------------------------- |
-| `slug`          | string                    | convidado (create) | slug usado para entrar — **exigido pela rule** (deve bater com `inviteSlug`)          |
-| `name`          | string                    | convidado (create) | nome de exibição informado na entrada (obrigatório para anônimos; gravar sempre — Q8) |
-| `joinedAt`      | timestamp                 | convidado (create) | recomendado `serverTimestamp()` (não exigido pela rule — R7)                          |
-| `provider`      | `'google' \| 'anonymous'` | convidado (create) | opcional, só telemetria/debug (Q8)                                                    |
-| `hasReadyPhoto` | bool                      | **Function**       | flag idempotente usada no cálculo de `photographerCount` (Q5)                         |
+| Campo           | Tipo                      | Quem escreve       | Descrição                                                                                                                           |
+| --------------- | ------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `slug`          | string                    | convidado (create) | slug usado para entrar — **exigido pela rule**: deve ser igual ao próprio `eventId` (= slug do link)                                |
+| `name`          | string                    | convidado (create) | nome de exibição informado na entrada (obrigatório para anônimos; gravar sempre — Q8)                                               |
+| `joinedAt`      | timestamp                 | convidado (create) | recomendado `serverTimestamp()` (não exigido pela rule — R7)                                                                        |
+| `provider`      | `'google' \| 'anonymous'` | convidado (create) | opcional, só telemetria/debug (Q8)                                                                                                  |
+| `hasReadyPhoto` | bool                      | **Function**       | proposta para o cálculo de `photographerCount` (Q5) — tende a ser substituída pelo doc per-uid `readyCount` da E5; decidir no merge |
 
-Acesso (rules, linhas 28–32):
+Acesso (rules v2, linhas 35–39):
 
 - **read**: o próprio uid, qualquer membro do evento, ou admin.
-- **create**: o próprio uid, logado, com `slug == get(events/{eventId}).inviteSlug`. O `get()` roda **dentro** da rule — o cliente não precisa de permissão de leitura no evento para entrar.
+- **create**: o próprio uid, logado, com `slug == eventId` — comparação **direta com o id do caminho**, sem `get()` na rule (v2, Q1-b: zero lookups, longe dos limites 10/20 do §5.4). A igualdade com `inviteSlug` vem em cascata da rule de create de events.
 - **update/delete**: só admin (membro não sai do evento no V1).
 
-Comportamentos esperados: re-entrar com o mesmo uid → create falha (doc já existe) → o cliente faz um get e trata como sucesso. Sessão anônima perdida → novo uid → novo member doc; as fotos antigas continuam atribuídas ao uid antigo, mas o `authorName` delas permanece intacto (princípio 4).
+Comportamentos esperados: re-entrar com o mesmo uid → create falha (doc já existe) → o cliente faz um get e trata como sucesso. Sessão anônima perdida → novo uid → novo member doc; as fotos antigas continuam atribuídas ao uid antigo, mas o `authorName` delas permanece intacto (princípio 4). Nota: a rule de create **não checa existência do evento** (de propósito, zero lookups) — o fluxo do cliente valida o link antes com o `get` público; um member eventual sob evento inexistente é inócuo (R10).
 
 ### 3.3 `photos/{photoId}`
 
 Uma foto por doc. Criado pelo cliente **antes** do upload do arquivo (status `uploading`); a Function completa os campos de derivados e o status.
 
-| Campo              | Tipo                                 | Quem escreve                                                                         | Descrição                                                                                                                                                            |
-| ------------------ | ------------------------------------ | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uid`              | string                               | autor (create)                                                                       | deve ser `== auth.uid` (rule)                                                                                                                                        |
-| `authorName`       | string                               | autor (create)                                                                       | nome congelado no upload (rule exige string)                                                                                                                         |
-| `eventId`          | string                               | autor (create)                                                                       | membership checado na rule via `isMember(eventId)`                                                                                                                   |
-| `status`           | `'uploading' \| 'ready' \| 'failed'` | autor cria sempre `'uploading'` (fixo em rule); **Function** faz todas as transições | ciclo de vida abaixo                                                                                                                                                 |
-| `presetId`         | string                               | autor (create)                                                                       | preset escolhido na captura (default `'normal'`); validado pela Function — a rule **não** exige hoje (R4)                                                            |
-| `createdAt`        | timestamp                            | autor (create)                                                                       | `serverTimestamp()`, `== request.time` (rule)                                                                                                                        |
-| `source`           | `'gallery' \| 'camera'`              | autor (create)                                                                       | **opcional — decidir na Q2**                                                                                                                                         |
-| `originalPath`     | string                               | autor (create)                                                                       | `originals/{eventId}/{uid}/{photoId}.{ext}` — a extensão varia, então vale guardar; facilita listagem admin/export sem listar o Storage (não exigido pela rule — R4) |
-| `thumbPath`        | string                               | **Function** (ao ficar ready)                                                        | `derived/{eventId}/{photoId}/thumb-400.webp`                                                                                                                         |
-| `feedPath`         | string                               | **Function** (ao ficar ready)                                                        | `derived/{eventId}/{photoId}/feed-2048.webp` (neutro, q85)                                                                                                           |
-| `filteredPath`     | string                               | **Function** (ao ficar ready)                                                        | `derived/{eventId}/{photoId}/{presetId}-2048.webp` (preset no nome: trocar filtro = path novo = URL nova)                                                            |
-| `width` / `height` | int                                  | **Function**                                                                         | dimensões do original — grid sem layout shift (Q8)                                                                                                                   |
-| `processedAt`      | timestamp                            | **Function**                                                                         | quando ficou `ready` (debug/auditoria)                                                                                                                               |
-| `failureReason`    | string                               | **Function**                                                                         | por que falhou (quando `failed`)                                                                                                                                     |
+| Campo              | Tipo                                 | Quem escreve                                                                         | Descrição                                                                                                                                                         |
+| ------------------ | ------------------------------------ | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uid`              | string                               | autor (create)                                                                       | deve ser `== auth.uid` (rule)                                                                                                                                     |
+| `authorName`       | string                               | autor (create)                                                                       | nome congelado no upload (rule exige string)                                                                                                                      |
+| `eventId`          | string                               | autor (create)                                                                       | membership checado na rule via `isMember(eventId)`                                                                                                                |
+| `status`           | `'uploading' \| 'ready' \| 'failed'` | autor cria sempre `'uploading'` (fixo em rule); **Function** faz todas as transições | ciclo de vida abaixo                                                                                                                                              |
+| `presetId`         | string                               | autor (create)                                                                       | preset escolhido na captura (default `'normal'`) — **exigido pela rule** (`is string`) desde a v2 (R4)                                                            |
+| `createdAt`        | timestamp                            | autor (create)                                                                       | `serverTimestamp()`, `== request.time` (rule)                                                                                                                     |
+| `source`           | `'gallery' \| 'camera'`              | autor (create)                                                                       | origem da foto — **exigido pela rule** (`in ['gallery','camera']`); decidido na Q2: gravar desde a E4                                                             |
+| `originalPath`     | string                               | autor (create)                                                                       | `originals/{eventId}/{uid}/{photoId}.{ext}` — a extensão varia, então vale guardar; facilita listagem admin/export — **parte do contrato congelado** da rule (R4) |
+| `thumbPath`        | string                               | **Function** (ao ficar ready)                                                        | `derived/{eventId}/{photoId}/thumb-400.webp`                                                                                                                      |
+| `feedPath`         | string                               | **Function** (ao ficar ready)                                                        | `derived/{eventId}/{photoId}/feed-2048.webp` (neutro, q85)                                                                                                        |
+| `filteredPath`     | string                               | **Function** (ao ficar ready)                                                        | `derived/{eventId}/{photoId}/{presetId}-2048.webp` (preset no nome: trocar filtro = path novo = URL nova)                                                         |
+| `width` / `height` | int                                  | **Function**                                                                         | dimensões do original — grid sem layout shift (Q8)                                                                                                                |
+| `processedAt`      | timestamp                            | **Function**                                                                         | quando ficou `ready` (debug/auditoria)                                                                                                                            |
+| `failureReason`    | string                               | **Function**                                                                         | por que falhou (quando `failed`)                                                                                                                                  |
 
-Qual derivado o feed/fullscreen exibe (neutro vs. filtrado) é decisão de UI da E6 — o modelo registra todos os paths.
+Qual derivado o feed/fullscreen exibe (neutro vs. filtrado) é decisão de UI da E6 — o modelo registra todos os paths. Os campos escritos pela Function (`thumbPath`/`feedPath`/`filteredPath`, `width`/`height`, `processedAt`, `failureReason`) ficam **fora** do `hasOnly` do create — entram no doc depois, via Admin SDK.
 
 Ciclo de vida do `status`:
 
@@ -104,12 +104,12 @@ Ciclo de vida do `status`:
 | failed    | ready     | Function (callable) | admin reprocessa (`reprocessPhoto`)                             |
 | ready     | ready     | Function (callable) | troca de filtro: nova render, paths novos, status não muda (Q3) |
 
-Acesso (rules, linhas 36–55):
+Acesso (rules v2, linhas 43–67):
 
 - **read**: admin, ou membro do `eventId` **da foto** (o feed filtra por `eventId` na query — rules não são filtro).
-- **create**: logado + membro do evento + `uid` próprio + `status == 'uploading'` + `authorName is string` + `createdAt == request.time`. Campos extras não são validados (R4).
-- **update**: admin, ou o autor mudando **apenas** `presetId` (caminho duplicado/arriscado — R3).
-- **delete**: só admin (sem cascata no Storage — R6).
+- **create** (linhas 47–66): logado + membro do evento + `uid` próprio + `status == 'uploading'` + `presetId is string` + `authorName is string` + `source in ['gallery','camera']` + `createdAt == request.time` + **`keys().hasOnly([uid, authorName, eventId, status, presetId, createdAt, source, originalPath])`** — contrato congelado (R4): campo novo no create = rule + este doc no mesmo PR.
+- **update**: **admin-only** (v2, R3) — troca de filtro/reprocesso é **exclusivamente via callable** `reprocessPhoto(photoId, presetId?)` (Admin SDK: presetId + re-render + paths, atômico); o cliente nunca edita photos.
+- **delete**: admin-only; cascata no Storage adiada pós-V1 (R6).
 
 Exemplo de doc `ready`:
 
@@ -134,7 +134,7 @@ Exemplo de doc `ready`:
 
 ### 3.4 `config/{docId}`
 
-Config operacional, uso futuro, **só admin** (rules linhas 57–61). Exemplos planejados:
+Config operacional, uso futuro, **só admin** (rules v2, linha 72). Exemplos planejados:
 
 | Doc                     | Campos              | Uso                                                                     |
 | ----------------------- | ------------------- | ----------------------------------------------------------------------- |
@@ -164,31 +164,32 @@ Papéis: **visitante** (não autenticado) · **convidado não-membro** (logado, 
 
 ### 5.1 Matriz por recurso
 
-| Recurso            | Visitante | Não-membro                        | Membro                                                                   | Admin                                |
-| ------------------ | --------- | --------------------------------- | ------------------------------------------------------------------------ | ------------------------------------ |
-| `events/{eventId}` | —         | — (só via resolução do link — Q1) | leitura (header/stats)                                                   | tudo                                 |
-| `…/members/{uid}`  | —         | criar o **próprio** (slug válido) | leitura (todos os members do evento)                                     | update/delete                        |
-| `photos/{photoId}` | —         | —                                 | leitura; create próprio (`uploading`); update próprio só `presetId` (R3) | leitura + update/delete              |
-| `config/*`         | —         | —                                 | —                                                                        | tudo                                 |
-| `originals/…`      | —         | —                                 | create próprio (create-only, ≤25 MB, `image/*`); leitura dos próprios    | leitura de todos (sem update/delete) |
-| `derived/…`        | —         | —                                 | leitura                                                                  | leitura                              |
+| Recurso                     | Visitante                          | Não-membro                              | Membro                                                                | Admin                                |
+| --------------------------- | ---------------------------------- | --------------------------------------- | --------------------------------------------------------------------- | ------------------------------------ |
+| `events/{eventId}` (= slug) | get por id (ter o link = ter o id) | get por id; **list negado**             | get por id                                                            | tudo (inclui list)                   |
+| `…/members/{uid}`           | —                                  | criar o **próprio** (`slug == eventId`) | leitura (todos os members do evento)                                  | update/delete                        |
+| `photos/{photoId}`          | —                                  | —                                       | leitura; create próprio (contrato `hasOnly`, R4)                      | leitura + update/delete              |
+| `config/*`                  | —                                  | —                                       | —                                                                     | tudo                                 |
+| `originals/…`               | —                                  | —                                       | create próprio (create-only, ≤25 MB, `image/*`); leitura dos próprios | leitura de todos (sem update/delete) |
+| `derived/…`                 | —                                  | —                                       | leitura                                                               | leitura                              |
 
-### 5.2 Regra por regra — `firestore.rules`
+### 5.2 Regra por regra — `firestore.rules` (v2)
 
-| Linhas | Regra (resumo)                                                                                      | Quem ganha       | Efeito no produto                                       |
-| ------ | --------------------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------- |
-| 23     | `events read: isMember(eventId) \|\| isAdmin()`                                                     | membro, admin    | header do álbum, stats em tempo real, listagem `/admin` |
-| 24     | `events create, update, delete: isAdmin()`                                                          | admin            | criar evento (E2)                                       |
-| 28     | `members read: uid próprio \|\| isMember(eventId) \|\| isAdmin()`                                   | membro, admin    | ver quem já entrou (UI admin/futuro)                    |
-| 29–31  | `members create: uid próprio && slug == get(event).inviteSlug`                                      | convidado logado | **auto-entrada**: o link é a credencial (E3)            |
-| 32     | `members update, delete: isAdmin()`                                                                 | admin            | membro não sai sozinho no V1                            |
-| 37–38  | `photos read: isAdmin() \|\| isMember(resource.data.eventId)`                                       | membro, admin    | feed (query filtra `eventId` — rules não são filtro)    |
-| 41–46  | `photos create: membro + uid próprio + status 'uploading' + authorName + createdAt == request.time` | membro           | fila de upload (E4)                                     |
-| 49–52  | `photos update: admin \|\| autor com hasOnly(['presetId'])`                                         | autor, admin     | troca de filtro — caminho duplicado (R3)                |
-| 54     | `photos delete: isAdmin()`                                                                          | admin            | exceção, sem cascata (R6)                               |
-| 58–60  | `config read/write: isAdmin()`                                                                      | admin            | slugs reservados etc.                                   |
+| Linhas | Regra (resumo)                                                                                                                                                                      | Quem ganha             | Efeito no produto                                             |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------- |
+| 26     | `events get: if true`                                                                                                                                                               | qualquer um com o slug | validação do link + preview do evento antes do sign-in (E3)   |
+| 27     | `events list: if false`                                                                                                                                                             | —                      | sem enumeração de eventos                                     |
+| 28–30  | `events create: isAdmin() && inviteSlug == eventId && name is string`                                                                                                               | admin                  | criar evento (E2); unicidade estrutural do slug (R2)          |
+| 31     | `events update, delete: isAdmin()`                                                                                                                                                  | admin                  | editar nome/data (contadores ficam com a Function)            |
+| 35     | `members read: uid próprio \|\| isMember(eventId) \|\| isAdmin()`                                                                                                                   | membro, admin          | ver quem já entrou (UI admin/futuro)                          |
+| 36–38  | `members create: uid próprio && slug == eventId`                                                                                                                                    | convidado logado       | **auto-entrada** sem `get()` na rule (E3, Q1-b)               |
+| 39     | `members update, delete: isAdmin()`                                                                                                                                                 | admin                  | membro não sai sozinho no V1                                  |
+| 44     | `photos read: isAdmin() \|\| isMember(resource.data.eventId)`                                                                                                                       | membro, admin          | feed (query filtra `eventId` — rules não são filtro)          |
+| 47–66  | `photos create: membro + uid próprio + status 'uploading' + presetId is string + authorName + source in [gallery, camera] + createdAt == request.time + keys().hasOnly([8 campos])` | membro                 | fila de upload (E4); contrato congelado (R4)                  |
+| 67     | `photos update, delete: isAdmin()`                                                                                                                                                  | admin                  | troca de filtro só via callable (R3); delete sem cascata (R6) |
+| 72     | `config read, write: isAdmin()`                                                                                                                                                     | admin                  | slugs reservados etc.                                         |
 
-### 5.3 Regra por regra — `storage.rules`
+### 5.3 Regra por regra — `storage.rules` (v1, inalterado)
 
 | Linhas | Regra (resumo)                                                         | Quem ganha      | Efeito no produto                                              |
 | ------ | ---------------------------------------------------------------------- | --------------- | -------------------------------------------------------------- |
@@ -201,7 +202,7 @@ Papéis: **visitante** (não autenticado) · **convidado não-membro** (logado, 
 
 ### 5.4 Limites e custo das lookups nas rules (verificado na doc oficial, dez/2026)
 
-- `get()`/`exists()` nas rules **executam leituras cobradas** (mesmo se a request for negada) e têm limite por avaliação: **10** acessos para request de doc único ou query, **20** para multi-doc/transações/batches; chamadas atendidas do cache **não contam**. Nossas rules fazem **1–2 lookups por avaliação** (membership via `exists()`/`get()`) — folga enorme.
+- `get()`/`exists()` nas rules **executam leituras cobradas** (mesmo se a request for negada) e têm limite por avaliação: **10** acessos para request de doc único ou query, **20** para multi-doc/transações/batches; chamadas atendidas do cache **não contam**. Nossas rules fazem **no máximo 1 lookup por avaliação** (membership via `exists()`; a v2 eliminou o `get()` do create de members — Q1-b) — folga enorme.
 - No feed, cada doc avalia `isMember(resource.data.eventId)` → `exists()` no **mesmo** member doc (mesmo uid + eventId para todas as fotos da query) → cacheado após a primeira → a query passa com folga. **Alerta para o futuro**: uma rule que faça lookup de caminho **diferente por doc** derruba a query no limite de 10/20.
 - Rules do Storage acessam no máximo **2 docs do Firestore por avaliação** — as nossas usam 1 (`firestore.exists(members/…)`) ✓.
 - Custo: cada re-avaliação de listener (`onSnapshot`) refaz o `exists()` → leitura cobrada por snapshot por cliente. Com ~15 convidados, ordens de grandeza abaixo do free tier (50k leituras/dia); monitorar nos betas.
@@ -210,9 +211,9 @@ Papéis: **visitante** (não autenticado) · **convidado não-membro** (logado, 
 
 ```mermaid
 flowchart LR
-  L["Link /e/{slug}"] --> RS["Resolver slug → eventId<br/>(Q1: callable ou id = slug)"]
-  RS --> S["Sign-in: Google ou anônimo + nome"]
-  S --> M["create events/{eventId}/members/{uid}<br/>rule: slug == inviteSlug"]
+  L["Link /e/{slug} — o slug É o eventId"] --> G["GET events/{slug} (público)<br/>valida o link + nome do evento"]
+  G --> S["Sign-in: Google ou anônimo + nome"]
+  S --> M["create events/{slug}/members/{uid}<br/>rule: slug == eventId (sem get)"]
   M --> F["Feed: onSnapshot photos (eventId + ready + createdAt desc)"]
 ```
 
@@ -236,45 +237,47 @@ flowchart LR
 
 ### Queries do produto × índice necessário
 
-| Query                                                                                           | Índice                              | Status                                                         |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------- |
-| Feed: `eventId == X && status == 'ready'` orderBy `createdAt desc` (tempo real, E4/E6)          | (eventId, status, createdAt)        | ✅ coberto pelo existente                                      |
-| Admin: todas as fotos de um evento — `eventId == X && status in ['ready','failed','uploading']` | (eventId, status, createdAt)        | ✅ coberto (`in` expande em igualdades sobre o mesmo composto) |
-| Minhas fotos/pendentes: `eventId == X && uid == Y` orderBy `createdAt desc` (2º listener — Q4)  | (eventId, uid, createdAt)           | ❌ novo, se a Q4 adotar o listener                             |
-| Criação de evento: checar duplicidade de `inviteSlug` (query por igualdade em campo único)      | single-field (automático)           | ✅ sem composite                                               |
-| Listar members de um evento (subcollection de doc)                                              | —                                   | ✅ não precisa                                                 |
-| Function: "já existe foto ready deste uid?" (Q5)                                                | evitável com a flag `hasReadyPhoto` | — (recomendado não precisar)                                   |
+| Query                                                                                                             | Índice                                         | Status                                                                   |
+| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
+| Feed: `eventId == X && status == 'ready'` orderBy `createdAt desc` (tempo real, E4/E6)                            | (eventId, status, createdAt)                   | ✅ coberto pelo existente                                                |
+| Admin: todas as fotos de um evento — `eventId == X && status in ['ready','failed','uploading']`                   | (eventId, status, createdAt)                   | ✅ coberto (`in` expande em igualdades sobre o mesmo composto)           |
+| Minhas fotos/pendentes: `eventId == X && uid == Y` orderBy `createdAt desc` (2º listener — **Q4 aprovado p/ E4**) | (eventId, uid, createdAt)                      | 📌 adicionar ao `firestore.indexes.json` junto com a implementação da E4 |
+| Criação de evento: unicidade do slug                                                                              | — (doc id = slug)                              | ✅ obsoleta a checagem por query — create falha se o id já existe (Q1-b) |
+| Listar members de um evento (subcollection de doc)                                                                | —                                              | ✅ não precisa                                                           |
+| Function: "1ª foto ready deste uid?" (transição do `photographerCount`, Q5)                                       | — (doc `events/{eventId}/photographers/{uid}`) | 📌 implementação E5 em curso — ver Q5                                    |
+| Scheduled de órfãos (E5, branch em curso): `status == 'uploading' && createdAt < cutoff`                          | (status, createdAt)                            | 📌 versionado no branch da E5 (`ba56ed2`) — entra no merge dela          |
 
 Política: índices sempre versionados no repo e deployados pelo CI; nunca criados no console. Se o Firestore sugerir um link de índice em runtime, é bug de modelagem — abrir PR adicionando ao `firestore.indexes.json`.
 
-## 7. Revisão das rules — achados (baseline v1)
+## 7. Revisão das rules — baseline v1 e status na v2 (dez/2026)
 
-- **R1 🔴 Resolução slug → eventId não existe nas rules.** `events` só é legível por membro/admin; um convidado logado **não consegue descobrir** qual `eventId` corresponde ao slug do link (query em events é negada — rules não são filtro), mas o create de member precisa do `eventId` no caminho. **Bloqueia a E3** como escrita. Soluções e trade-offs na Q1.
-- **R2 🔴 Unicidade do `inviteSlug` não é garantida.** Firestore não tem unique constraint em campos; dois eventos com o mesmo slug tornam o link ambíguo. Hoje depende do cliente admin checar (query por `inviteSlug`) antes do create. Se a Q1 decidir id = slug, a unicidade vira garantia estrutural (doc id é único por construção).
-- **R3 🟡 Update de `presetId` pelo autor duplica o caminho oficial e pode desincronizar.** A troca de filtro "de verdade" é a callable `reprocessPhoto(photoId, presetId?)` (Admin SDK: doc + re-render + paths, atômico). O update direto muda o `presetId` **sem** disparar render → o doc diz preset X enquanto os arquivos derivados ainda são do preset Y. Recomendo remover o update do autor (ou restringir a `status == 'uploading'`, antes da primeira render) e concentrar tudo na callable (E7).
-- **R4 🟡 Create de photos não exige `presetId` nem limita campos.** Sem `hasOnly([...])` o cliente pode anexar campos arbitrários — aceitável no V1 (grupo pequeno, §1), mas endurecer quando os campos congelarem (E4/E5): exigir `presetId is string` + `hasOnly` da lista final (lembrar de `source`, Q2).
-- **R5 🟢 `resource.data != null` redundante** na leitura de photos (doc existente sempre tem data; doc inexistente nem chega a avaliar). Cosmético, remover na próxima edição das rules.
-- **R6 🟡 Delete de photos/events sem cascata.** Apagar o doc não apaga `originals/`/`derived/` (órfãos no Storage). V1: não deletar evento; delete de photo pelo admin é exceção (cleanup manual via gcloud ou Function futura). Alternativa soft-delete na Q7.
-- **R7 🟢 Events/members sem validação de campos no create** (slug à parte). Admin e convidados são confiados (§1); registrar e endurecer só se valer a pena.
+- **R1 ✅ RESOLVIDO na v2 (Q1-b).** A v1 não permitia resolver slug → eventId (events era ilegível para não-membros, e o create de member precisava do id no caminho — bloqueava a E3). Decidido: **`eventId` é o slug completo** — o link resolve direto; `get` por id é público (linha 26), `list` negado (linha 27).
+- **R2 ✅ RESOLVIDO na v2 (Q1-b).** Firestore não tem unique constraint em campos, mas o doc id tem: id = slug dá unicidade **estrutural**, e o create de events ainda exige `inviteSlug == eventId` (linhas 28–30). Create com slug repetido simplesmente falha.
+- **R3 ✅ RESOLVIDO na v2.** O update de photos pelo autor foi **removido** (update/delete admin-only, linha 67): troca de filtro é exclusivamente via callable `reprocessPhoto` — uma via só, sem risco de desincronizar doc × derivados.
+- **R4 ✅ RESOLVIDO na v2.** O create de photos agora exige `presetId is string`, `source in ['gallery','camera']`, `createdAt == request.time` e `keys().hasOnly([uid, authorName, eventId, status, presetId, createdAt, source, originalPath])` (linhas 47–66) — contrato congelado; campo novo = rule + este doc no mesmo PR.
+- **R5 ✅ RESOLVIDO na v2.** O `resource.data != null` redundante saiu da leitura de photos (linha 44).
+- **R6 🟡 Delete sem cascata — ADIADO pós-V1 (decidido).** Apagar o doc não apaga `originals/`/`derived/` (órfãos no Storage). No V1: não deletar evento; delete de photo pelo admin é exceção (cleanup manual via gcloud ou Function futura). Ver Q7.
+- **R7 🟢 Events/members: campos opcionais sem validação.** A v2 passou a exigir `name is string` + `inviteSlug == eventId` no create de events (linhas 28–30); `name`/`joinedAt`/`provider` do member seguem livres (confiança, §1) — decidir na Q8 antes de endurecer.
 - **R8 🟢 Originals: nome de arquivo livre.** O create exige só ≤25 MB + `image/*`; não amarra `{photoId}.{ext}` nem checa o doc da foto (as rules não extraem o photoId do nome com facilidade). Risco aceito — os caps técnicos protegem a fatura.
 - **R9 🟡 Admin não faz update/delete de originals pelas rules** (`if false` é para todos). Intencional (imutabilidade), mas significa que limpeza/recuperação é via console/gcloud com IAM — registrar no runbook (`docs/infra.md`).
+- **R10 🟢 Members create não checa existência do evento (v2, de propósito).** Sem `get()`/`exists()` na rule, um cliente desonesto pode criar `members/{uid}` sob um evento inexistente (e, em cascata, photos/originals "fantasma" sob esse id — `isMember` passaria). Impacto mínimo: grupo confiado, caps técnicos (≤25 MB, `image/*`), nada legível por outros membros; e o fluxo oficial valida o link antes com o `get` público. Aceito como trade-off da Q1-b; se um dia importar, um `exists(events/{eventId})` na rule custa 1 lookup.
 
 ## 8. Questões em aberto e decisões registradas
 
-1. **Resolução do link (bloqueia E3 — R1/R2).** Opções: **(a)** callable `resolveInvite(slug)` → `{eventId, name}` via Admin SDK — rules intactas, `eventId` opaco, +1 roundtrip, e dá base para preview do evento antes do sign-in; **(b)** **`eventId` = slug completo** — zero callables, unicidade do slug garantida por construção (R2), mesmo nível de sigilo (o slug já é a credencial e já está na URL), custo: ids longos e a rule de members simplificaria para comparar com o próprio `eventId`. **Recomendo (b) pela simplicidade** (uma peça a menos, unicidade estrutural), com (a) como fallback se o preview pré-login importar.
-2. **Campo `source` (`gallery` \| `camera`)?** Custo ~zero (uma string no create), valor: telemetria dos betas (qual fluxo domina?) e debug. **Recomendo gravar desde a E4** e incluir no `hasOnly` de R4.
+1. **Resolução do link — DECIDIDO (dez/2026): opção (b), `eventId` = slug completo.** Doc id = slug (ex.: `events/meu-casamento-k3x9`); `get` por id é público (o id imprevisível é a credencial — dá preview do evento antes do sign-in), `list` negado (sem enumeração); create de events exige `inviteSlug == eventId` + `name is string` (unicidade estrutural, R2); members create compara `slug == eventId` **sem `get()`** (zero lookups — §5.4; nota residual R10). Registrado no `AGENTS.md` §4, no changelog do `docs/infra.md` e no `firestore.rules` v2 (deployada no staging).
+2. **`source` — DECIDIDO (dez/2026): gravar desde a E4.** Exigido pela rule (`in ['gallery','camera']`) e incluído no `hasOnly` do create (R4). Valor: telemetria dos betas (qual fluxo domina?) e debug.
 3. **Reprocesso precisa de status intermediário (`processing`)?** Recomendo **não** no V1: `failed → ready` direto, e troca de filtro com status `ready` + paths trocados atomicamente (o listener reage aos paths novos). Reavaliar se o beta mostrar confusão de UI.
-4. **Pendentes do autor: 2º listener ou só fila local?** O listener `eventId + uid` sobrevive a reload/evicção do IndexedDB e ainda serve "Meu rolo" completo (além das páginas já carregadas do feed). Custa o índice (eventId, uid, createdAt). **Recomendo o 2º listener.**
-5. **`photographerCount`: flag no member ou query por uid?** Flag `hasReadyPhoto` escrita pela Function = 1 write idempotente, sem query/índice; query "existe ready deste uid?" custa índice (eventId, uid, status) + leitura por foto. **Recomendo a flag.**
+4. **Pendentes do autor — APROVADO p/ E4 (dez/2026): 2º listener.** Listener `eventId + uid` (sobrevive a reload/evicção do IndexedDB e serve o "Meu rolo" completo, além das páginas carregadas do feed). O índice (eventId, uid, createdAt) entra no `firestore.indexes.json` **junto com a implementação** da E4 (§6).
+5. **`photographerCount`: como distinguir o 1º ready de cada uid? — implementação E5 em curso.** Em vez da flag `hasReadyPhoto` no member (recomendação anterior) ou de query por uid, a E5 (branch em curso, `ba56ed2`) mantém `events/{eventId}/photographers/{uid}` com `readyCount`, incrementado em **transação atômica** junto com status + `photoCount`/`photographerCount` — uploads em rajada não contam duas vezes. Sem query, sem índice extra; confirmar e promover ao §3 quando a E5 mergear.
 6. **Imagens do feed: token URLs ou `getBytes`? — DECIDIDO (dez/2026, coordenação): trade-off aceito.** Derivados são servidos por token URLs (`getDownloadURL`): cache HTTP bom e zero infra extra; em troca, quem tem a URL lê o objeto — as rules não alcançam URLs tokenizadas (protegem acesso via SDK e listagem, §4). Aceitável porque o evento é entre amigos, o token é longo e imprevisível (mesmo nível de sigilo do invite link) e é **rotacionável via Admin SDK** se um dia precisar. **URLs de originals nunca são expostas/servidas.** `getBytes()` + CORS no bucket fica registrado como plano B; validar cache/perf nos betas.
-7. **Deleção/moderação.** V1 não tem fluxos de moderação (§1). Delete de photo pelo admin: hard delete + órfãos aceitos (R6), ou flag `hidden` (reversível, "nenhuma foto perdida")? **Recomendo flag apenas se o beta pedir.**
+7. **Deleção/moderação — ADIADO pós-V1 (junto com R6).** V1 não tem fluxos de moderação (§1); delete de photo pelo admin fica hard delete com órfãos aceitos. Flag `hidden` (reversível) só se o beta pedir.
 8. **Campos opcionais a confirmar** antes do `hasOnly` (R4): (i) `width`/`height` no photo doc — **recomendo** (grid sem layout shift); (ii) member: `name` (**recomendo gravar sempre** — admin vê quem entrou), `joinedAt` (recomendo), `provider` (opcional); (iii) `eventDate` no event (header E6 — recomendado, nullable).
 
 ## 9. Convenções (referência rápida)
 
 | Convenção        | Valor                                                                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| IDs              | `photoId` UUID v4 no cliente; `eventId` auto-id **ou** slug (Q1); doc id de member = `uid`                                             |
+| IDs              | `photoId` UUID v4 no cliente; `eventId` = **slug completo** (Q1-b, decidido); doc id de member = `uid`                                 |
 | Timestamps       | sempre `FieldValue.serverTimestamp()` (a rule de create exige `createdAt == request.time`)                                             |
 | Nomes de campo   | lowerCamelCase; enums como strings minúsculas (`'uploading'`, `'gallery'`, `'anonymous'`)                                              |
 | Paths no Storage | `originals/{eventId}/{uid}/{photoId}.{ext}` · `derived/{eventId}/{photoId}/thumb-400.webp \| feed-2048.webp \| {presetId}-2048.webp`   |
