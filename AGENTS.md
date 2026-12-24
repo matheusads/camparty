@@ -140,7 +140,8 @@ Independentemente do modelo, todo agente deve:
 ## 10. Decisões abertas
 
 - Idioma de commits e código (proposta: código em inglês, docs em pt-BR).
-- UI/visual "tipo Instagram/flashei": aguardando as referências do flashei (conta free planejada para estudar as telas).
+- UI/visual "tipo Instagram/flashei": estudo de referências feito (`docs/research/flashei-notes.md`); definir o visual próprio ao construir as telas.
+- **Telão ao vivo no MVP?** — recomendado (custo ~zero, alto impacto na festa — ver `docs/research/flashei-notes.md`); decidir com o cronograma dos betas.
 
 Informações pendentes do mantenedor: **ID do projeto Firebase** (imutável, define o domínio `<pid>.web.app` dos links), **2º e-mail admin**, **datas dos eventos beta** (casamento: 08/01/2027).
 
@@ -162,4 +163,5 @@ Deploy sempre via CI (preview por PR / staging / produção); nunca manual.
 ## 12. Referências
 
 - [flashei.com.br](https://flashei.com.br/) + [tutorial](https://flashei.com.br/ajuda) — referência de produto (funcionalidades e visual).
+- `docs/research/flashei-notes.md` (dez/2026) — estudo do flashei com conta de teste: fluxo real percorrido end-to-end (painel, câmera, álbum, telão), inventário de filtros e mapeamento do que adotamos/cortamos.
 - `docs/wedding-photos-handoff.md` (dez/2026) — análise/planejamento inicial do mantenedor; pontos relevantes já incorporados e corrigidos neste arquivo.
