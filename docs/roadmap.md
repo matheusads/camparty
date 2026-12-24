@@ -17,7 +17,7 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 
 ## E2 — Admin: criar evento e gerar o link
 
-**Status: ✅ E2a entregue (claims + env CI, revisada); 🔄 E2b (UI criar/listar/link+WhatsApp) em andamento.**
+**Status: ✅ entregue (24/12) — E2a claims + env CI; E2b UI criar/listar/link+WhatsApp (rules v3) verificada em staging.**
 
 - Trigger `onUserCreate` lendo `ADMIN_EMAILS` (secret do CI) e marcando custom claim `admin`.
 - Página `/admin`: criar evento (nome → slug + sufixo aleatório), listagem de eventos, link completo com botões **copiar** e **mandar no WhatsApp** (wa.me com mensagem pronta).
@@ -34,7 +34,7 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 
 ## E4 — Upload do cliente (fila + feed em tempo real)
 
-**Status: 🔄 em andamento — inclui o primeiro e2e real (foto → trigger → sharp → feed ao vivo no staging).**
+**Status: ✅ entregue (24/12) — fila IndexedDB + upload direto create-only + listener em tempo real; primeiro E2E real no staging (foto → trigger → sharp → feed ao vivo). E7b traz o retry de falhas do autor via `reprocessPhoto`.**
 
 - Fila IndexedDB + upload direto pro Storage + retry por existência + status visível ("só segura quando o upload termina").
 - Feed mínimo em tempo real (`onSnapshot`): grid com as fotos `ready` — começa vazio e se enche conforme a E5 processa.
@@ -53,7 +53,7 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 
 ## E6 — Feed tipo perfil do Instagram + destaques
 
-**Status: ⏳ na fila — dispara assim que a E4 pousar (precisa do listener e de uploads reais).**
+**Status: ✅ entregue (24/12) — feed tipo perfil do Instagram, destaques por fotógrafo, grade/feed e câmera ao vivo com preset. E7b traz o seletor de filtro por foto (autor/admin).**
 
 - Header do evento (nome, data, stats X fotos · Y fotógrafos), toggle **Grade/Feed**, **destaques por fotógrafo** (círculo com inicial do nome), "Meu rolo", "📸 por {nome}".
 - UI de upload final: **galeria** + **câmera ao vivo** com filtro CSS no preview do vídeo.
@@ -61,8 +61,12 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 
 ## E7 — Filtros (presets) + reprocess
 
+**Status: ✅ entregue (24/12) — E7a (callable) + E7b (UI).**
+
 - 5–8 presets com **CSS ≡ sharp** (partindo dos parâmetros observados do flashei: Normal/Dourado/Anos 90/Noite/P&B); escolha na captura e no upload da galeria.
 - Callable `reprocessPhoto`: admin reprocessa falhas; autor troca o filtro depois (nova render, novo nome de arquivo).
+- **E7a:** callable `reprocessPhoto(photoId, presetId?)` — admin ou autor (própria foto); sem `presetId` re-renderiza do original com o preset atual (retry de `failed` e docs de reparo pelo admin), com `presetId` troca o filtro; lock `processing` e contadores idempotentes.
+- **E7b:** seletor dos 5 presets em cada foto própria (admin em qualquer foto) com "Aplicando filtro…" e erro amigável mantendo o preset antigo (URL/estado novos chegam pelo listener); "Tentar novamente" no widget do autor para `failed`; visão admin de falhas do evento ("Reprocessar") — query coberta pelo índice versionado `(eventId, status, createdAt desc)`, sem índice novo.
 - **Pronto quando:** o que o convidado vê no preview é o que chega no feed.
 
 ## E8 — Hardening pro primeiro beta
