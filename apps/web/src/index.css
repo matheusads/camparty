@@ -144,3 +144,35 @@ form input {
   padding: 0.5rem 0.75rem;
   overflow-wrap: anywhere;
 }
+
+/* E3 — entrada por link */
+
+.link-form {
+  margin: 1.5rem 0;
+}
+
+.login-card {
+  margin-top: 0.5rem;
+}
+
+.login-card h2 {
+  margin: 0 0 0.5rem;
+}
+
+.event-header {
+  margin-bottom: 1.25rem;
+}
+
+.event-kicker {
+  margin: 0 0 0.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.8rem;
+  color: #888;
+}
+
+.stats {
+  margin: 0.25rem 0 0;
+  color: #666;
+  font-size: 0.95rem;
+}

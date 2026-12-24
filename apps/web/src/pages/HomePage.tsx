@@ -1,122 +1,126 @@
 import { type FormEvent, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { MAX_DISPLAY_NAME_LENGTH, validateDisplayName } from "../auth/name";
+import { LoginCard } from "../components/LoginCard";
+import { eventRoute } from "../events/eventEntry";
+import { parseEventSlug } from "../lib/slug";
 
-/**
- * Home: tela mínima de identidade (E1). Deslogado → Google ou só com o nome;
- * logado → "Olá, {nome}" com foto.
- */
-export function HomePage() {
-  const { state, error, signInWithGoogle, signInAnonymouslyWithName, signOut } = useAuth();
-  const [name, setName] = useState("");
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+/** Campo para colar/abrir o link do evento (E3). */
+function EnterByLinkForm() {
+  const navigate = useNavigate();
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
-  if (state.status === "loading") {
-    return (
-      <main className="container">
-        <h1>Camparty</h1>
-        <p>Carregando…</p>
-      </main>
-    );
-  }
-
-  if (state.status === "authenticated") {
-    const displayName = state.user.displayName ?? "convidado";
-    return (
-      <main className="container">
-        <header className="identity-card">
-          {state.user.photoURL ? (
-            <img
-              className="avatar"
-              src={state.user.photoURL}
-              alt={`Foto de ${displayName}`}
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <span className="avatar avatar-initial" aria-hidden="true">
-              {displayName.charAt(0).toUpperCase()}
-            </span>
-          )}
-          <div className="identity-info">
-            <p className="greeting">Olá, {displayName}</p>
-            <p className="hint">
-              {state.user.isAnonymous ? "entrou só com o nome" : "conta Google"}
-            </p>
-          </div>
-          <button type="button" className="button button-ghost" onClick={() => void signOut()}>
-            Sair
-          </button>
-        </header>
-        <p className="hint">
-          Em breve: entre pelo link do evento (formato <code>/e/nome-do-evento</code>) para ver o
-          álbum.
-        </p>
-      </main>
-    );
-  }
-
-  const onSubmitName = (event: FormEvent<HTMLFormElement>) => {
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const validation = validateDisplayName(name);
-    if (!validation.ok) {
-      setNameError(validation.error);
+    const slug = parseEventSlug(value);
+    const route = slug === null ? null : eventRoute(slug);
+    if (slug === null || route === null) {
+      setError("Cole o link completo do evento (ex.: https://camparty.web.app/e/festa-k3x9).");
       return;
     }
-    setNameError(null);
-    setSubmitting(true);
-    void signInAnonymouslyWithName(validation.value).finally(() => setSubmitting(false));
+    setError(null);
+    navigate(route);
   };
+
+  return (
+    <form className="link-form" onSubmit={onSubmit} noValidate>
+      <label htmlFor="event-link">
+        Tem o link da festa?
+        <input
+          id="event-link"
+          name="event-link"
+          type="text"
+          inputMode="url"
+          autoComplete="off"
+          placeholder="https://camparty.web.app/e/festa-k3x9"
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            if (error) {
+              setError(null);
+            }
+          }}
+          aria-invalid={error ? true : undefined}
+        />
+      </label>
+      <button type="submit" className="button">
+        Entrar na festa
+      </button>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function IdentityCard({
+  displayName,
+  photoURL,
+  isAnonymous,
+}: {
+  displayName: string;
+  photoURL: string | null;
+  isAnonymous: boolean;
+}) {
+  const { signOut } = useAuth();
+  const initial = displayName.charAt(0).toUpperCase();
+
+  return (
+    <header className="identity-card">
+      {photoURL ? (
+        <img
+          className="avatar"
+          src={photoURL}
+          alt={`Foto de ${displayName}`}
+          referrerPolicy="no-referrer"
+        />
+      ) : (
+        <span className="avatar avatar-initial" aria-hidden="true">
+          {initial}
+        </span>
+      )}
+      <div className="identity-info">
+        <p className="greeting">Olá, {displayName}</p>
+        <p className="hint">{isAnonymous ? "entrou só com o nome" : "conta Google"}</p>
+      </div>
+      <button type="button" className="button button-ghost" onClick={() => void signOut()}>
+        Sair
+      </button>
+    </header>
+  );
+}
+
+/**
+ * Home: entrar por link (E3) + tela de identidade (E1b).
+ */
+export function HomePage() {
+  const { state } = useAuth();
 
   return (
     <main className="container">
       <h1>Camparty</h1>
       <p>Álbum de fotos colaborativo do seu evento.</p>
 
-      <button
-        type="button"
-        className="button button-primary"
-        onClick={() => void signInWithGoogle()}
-      >
-        Entrar com Google
-      </button>
+      <EnterByLinkForm />
 
-      <p className="divider">ou</p>
+      {state.status === "loading" && <p className="hint">Carregando…</p>}
 
-      <form onSubmit={onSubmitName} noValidate>
-        <label htmlFor="display-name">
-          Entrar só com meu nome
-          <input
-            id="display-name"
-            name="name"
-            type="text"
-            autoComplete="name"
-            placeholder="Seu nome"
-            value={name}
-            maxLength={MAX_DISPLAY_NAME_LENGTH}
-            onChange={(e) => {
-              setName(e.target.value);
-              if (nameError) {
-                setNameError(null);
-              }
-            }}
-            aria-invalid={nameError ? true : undefined}
-          />
-        </label>
-        <button type="submit" className="button" disabled={submitting}>
-          {submitting ? "Entrando…" : "Entrar"}
-        </button>
-        {nameError && (
-          <p role="alert" className="error">
-            {nameError}
-          </p>
-        )}
-      </form>
+      {state.status === "authenticated" && (
+        <IdentityCard
+          displayName={state.user.displayName ?? "convidado"}
+          photoURL={state.user.photoURL}
+          isAnonymous={state.user.isAnonymous}
+        />
+      )}
 
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
+      {state.status === "unauthenticated" && (
+        <>
+          <p className="divider">ou entre para começar</p>
+          <LoginCard subheading="Entre com Google ou só com o seu nome." />
+        </>
       )}
     </main>
   );
