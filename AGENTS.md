@@ -49,7 +49,7 @@ Fluxo do upload:
 1. O cliente gera `photoId` (UUID), enfileira a foto em IndexedDB e cria `photos/{photoId}` no Firestore com status `uploading`, o preset escolhido e o `authorName` (rules: só o autor cria, status inicial fixo).
 2. Upload direto do cliente para `originals/{eventId}/{uid}/{photoId}.<ext>` — rules **create-only** (nunca overwrite/delete), com limite de tamanho/tipo (≤25 MB, `image/*`) para proteger a fatura e a integridade.
 3. O upload concluído dispara a Cloud Function (`sharp`), que grava em `derived/{eventId}/{photoId}/`: thumbnail 400px WebP, feed 1440px WebP e a versão filtrada (preset id no nome do arquivo). EXIF rotacionado, metadados/GPS removidos (default do sharp). Status → `ready`/`failed`, **só via Functions** (Admin SDK).
-4. O feed mostra só `ready` (índice composto `eventId + status + createdAt`, versionado no repo); o autor vê as próprias pendentes.
+4. O feed mostra só `ready`, **em tempo real** (listener `onSnapshot` no query `eventId + status + createdAt`; índice composto versionado no repo); o autor vê as próprias pendentes. Quando a Function termina o processamento, a foto aparece **imediatamente para todos** — no feed e no destaque do fotógrafo.
 
 Detalhes importantes:
 
@@ -64,7 +64,7 @@ Detalhes importantes:
 - **Sign-in:** `authDomain` **igual ao domínio dos links** (`<pid>.web.app` — sobrescrever o default `firebaseapp.com`), senão `signInWithRedirect` quebra em browsers que bloqueiam storage de terceiros, ex. Safari. Detectar in-app browsers (Instagram etc.) e pedir para abrir no browser normal.
 - **Proteção dos originais:** rules create-only + soft delete e object versioning do bucket (soft delete já vem ativado por padrão) + backup diário para um segundo bucket (scheduled function, sync incremental) + download completo via `gcloud storage cp` após o casamento.
 - **Vídeos:** fora do escopo do V1 (egress de vídeo seria o maior custo do projeto).
-- **UI do evento (decidida):** o álbum segue o padrão de **perfil do Instagram** — header com nome do evento + stats (X fotos · Y fotógrafos), grid de thumbs + feed, e **"destaques" por fotógrafo**: círculos (avatar com a inicial do nome) que filtram o álbum por pessoa, incluindo "Meu rolo" (as próprias fotos). Filtragem **no cliente** a partir do feed já carregado (sem query/índice extra por uid no V1); os "destaques" derivam de `authorName`/`uid` já gravados nos docs das fotos.
+- **UI do evento (decidida):** o álbum segue o padrão de **perfil do Instagram** — header com nome do evento + stats (X fotos · Y fotógrafos), grid de thumbs + feed, e **"destaques" por fotógrafo**: círculos (avatar com a inicial do nome) que filtram o álbum por pessoa, incluindo "Meu rolo" (as próprias fotos). Filtragem **no cliente** a partir do feed já carregado (sem query/índice extra por uid no V1); os "destaques" derivam de `authorName`/`uid` já gravados nos docs das fotos. **Tudo em tempo real:** o listener do feed já carrega `authorName`/`uid`, então o destaque de cada fotógrafo surge e os stats do header atualizam sozinhos quando a foto fica `ready` (contadores gerais exatos mantidos pela Function no doc do evento; nada de polling).
 
 ## 5. Ambientes
 
