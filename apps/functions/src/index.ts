@@ -157,11 +157,22 @@ export const processPhotoUpload = onObjectFinalized(
 
       // Transação: status + contadores atômicos. Um evento concorrente
       // (ou reentrega) vê 'ready' e não incrementa duas vezes.
+      // TODAS as leituras antes da primeira escrita — o Firestore rejeita
+      // read-after-write em transação (bug achado ao vivo no emulador pela
+      // E2b; ver upload-guard.ts para o mesmo padrão correto).
       await db.runTransaction(async (tx) => {
         const fresh = await tx.get(photoRef);
         if (fresh.data()?.status === "ready") {
           return;
         }
+
+        // Contadores exatos no doc do evento (§4). `photographers/{uid}`
+        // (só via Admin SDK, clients não leem) guarda quantos ready o autor
+        // já teve — é o que detecta o 1º ready e incrementa fotógrafos uma
+        // única vez mesmo com uploads em rajada processando em paralelo.
+        const statRef = db.doc(`events/${eventId}/photographers/${uid}`);
+        const stat = await tx.get(statRef);
+
         const update: Record<string, unknown> = {
           status: "ready",
           // Contrato para o feed (E4/E6): exibir `filtered ?? feed`; grid usa
@@ -174,12 +185,6 @@ export const processPhotoUpload = onObjectFinalized(
         }
         tx.update(photoRef, update);
 
-        // Contadores exatos no doc do evento (§4). `photographers/{uid}`
-        // (só via Admin SDK, clients não leem) guarda quantos ready o autor
-        // já teve — é o que detecta o 1º ready e incrementa fotógrafos uma
-        // única vez mesmo com uploads em rajada processando em paralelo.
-        const statRef = db.doc(`events/${eventId}/photographers/${uid}`);
-        const stat = await tx.get(statRef);
         tx.set(
           statRef,
           {

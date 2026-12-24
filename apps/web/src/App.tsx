@@ -2,6 +2,7 @@ import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthContext";
 import { OpenInBrowserScreen } from "./components/OpenInBrowserScreen";
 import { isInAppBrowser } from "./lib/inAppBrowser";
+import { AdminPage } from "./pages/AdminPage";
 import { EventPage } from "./pages/EventPage";
 import { HomePage } from "./pages/HomePage";
 import "./index.css";
@@ -31,6 +32,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/e/:slug" element={<EventPage />} />
+          <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>

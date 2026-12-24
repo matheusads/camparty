@@ -351,3 +351,101 @@ form input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* E2b — painel admin (/admin) */
+
+.admin-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.admin-header h1 {
+  margin: 0;
+}
+
+.create-event-form {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border: 1px solid #e5e5e5;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.slug-preview {
+  margin: 0.5rem 0 0.75rem;
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.slug-preview code {
+  color: #111;
+}
+
+.create-event-form .button {
+  margin-top: 0.75rem;
+}
+
+.success {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #bfdcc8;
+  border-radius: 12px;
+  background: #f2faf4;
+  font-weight: 600;
+}
+
+.success .copy-link {
+  flex: 1 1 100%;
+  font-weight: 400;
+}
+
+.event-card {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #e5e5e5;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.event-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.event-card-header h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.event-card-header .hint {
+  margin: 0;
+}
+
+.event-card .stats {
+  margin-top: 0.25rem;
+}
+
+.event-card .copy-link {
+  margin: 0.75rem 0 0;
+}
+
+.button-row {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.button-row .button {
+  width: auto;
+  flex: 1;
+}
