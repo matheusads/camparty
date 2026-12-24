@@ -22,3 +22,6 @@ storage-debug.log
 # misc
 .DS_Store
 coverage/
+
+# notas locais (nunca commitar — pode conter credenciais/links de teste)
+.local/

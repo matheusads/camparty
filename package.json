@@ -12,7 +12,7 @@
     "prepare": "husky"
   },
   "lint-staged": {
-    "*": [
+    "*.{js,jsx,mjs,cjs,ts,tsx,json,jsonc,css,html,md,markdown}": [
       "biome check --write"
     ]
   },
