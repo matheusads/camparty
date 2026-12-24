@@ -49,6 +49,7 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'uploading'
         && request.resource.data.presetId is string
+        && request.resource.data.originalPath is string
         && request.resource.data.authorName is string
         && request.resource.data.source in ['gallery', 'camera']
         && request.resource.data.createdAt == request.time

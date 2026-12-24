@@ -109,10 +109,10 @@ Ciclo de vida do `status`:
 
 `ready` é terminal na trigger: uma invocação duplicada que falhe depois de outra ter concluído **não** reverte o status — a transição para `failed` é transacional e condicional ao status atual, e o render só começa sob o lock `processing` (review E5).
 
-Acesso (rules v2, linhas 43–67):
+Acesso (rules v2, linhas 43–68):
 
 - **read**: admin, ou membro do `eventId` **da foto** (o feed filtra por `eventId` na query — rules não são filtro).
-- **create** (linhas 47–66): logado + membro do evento + `uid` próprio + `status == 'uploading'` + `presetId is string` + `authorName is string` + `source in ['gallery','camera']` + `createdAt == request.time` + **`keys().hasOnly([uid, authorName, eventId, status, presetId, createdAt, source, originalPath])`** — contrato congelado (R4): campo novo no create = rule + este doc no mesmo PR.
+- **create** (linhas 47–64): logado + membro do evento + `uid` próprio + `status == 'uploading'` + `presetId is string` + `originalPath is string` (review E5) + `authorName is string` + `source in ['gallery','camera']` + `createdAt == request.time` + **`keys().hasOnly([uid, authorName, eventId, status, presetId, createdAt, source, originalPath])`** — contrato congelado (R4): campo novo no create = rule + este doc no mesmo PR. A coerência profunda de `originalPath` com `eventId`/`uid`/`photoId` (o caminho tem que ser o do objeto mesmo) fica na trigger, que valida o binding doc×caminho antes de renderizar (review E5).
 - **update**: **admin-only** (v2, R3) — troca de filtro/reprocesso é **exclusivamente via callable** `reprocessPhoto(photoId, presetId?)` (Admin SDK: presetId + re-render + paths, atômico); o cliente nunca edita photos.
 - **delete**: admin-only; cascata no Storage adiada pós-V1 (R6).
 
