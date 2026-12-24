@@ -10,10 +10,10 @@
 
 ## Projetos Firebase
 
-| Projeto  | ID                                      | Plano                  | Região      | Função                        | Status                           |
-| -------- | --------------------------------------- | ---------------------- | ----------- | ----------------------------- | -------------------------------- |
-| produção | `camparty` (domínio `camparty.web.app`) | Spark → Blaze pendente | us-central1 | app do casamento (08/01/2027) | ✅ criado + Firebase + Firestore |
-| staging  | `camparty-staging`                      | Spark → Blaze pendente | us-central1 | testes + eventos beta         | ✅ criado + Firebase + Firestore |
+| Projeto  | ID                                      | Plano                             | Região      | Função                        | Status                                                                  |
+| -------- | --------------------------------------- | --------------------------------- | ----------- | ----------------------------- | ----------------------------------------------------------------------- |
+| produção | `camparty` (domínio `camparty.web.app`) | Blaze ✓ (BillingMatheus-Camparty) | us-central1 | app do casamento (08/01/2027) | ✅ projeto + Firestore + orçamento R$50; Storage/Auth: console pendente |
+| staging  | `camparty-staging`                      | Blaze ✓ (idem)                    | us-central1 | testes + eventos beta         | ✅ idem                                                                 |
 
 ## Checklist de bootstrap (executar por projeto)
 
@@ -33,14 +33,14 @@
 
 ## Secrets e vars esperados pelo CI
 
-Os workflows (`ci.yml`, `preview.yml`, `deploy-staging.yml`, `deploy-production.yml`) ficam inertes até existir o projeto Firebase. Quando ele existir, configurar no GitHub:
+**✅ Configuradas (24/12/2026)** — os workflows de preview/staging/produção estão **ativos**: merge em `develop` deploya staging; PR abre preview channel; tag `v*` deploya produção. Service accounts `github-deploy` nos dois projetos (roles/editor), chaves em `.local/sa-*.json` (nunca commitar).
 
-| Onde          | Nome                                  | Valor                                                                                       |
-| ------------- | ------------------------------------- | ------------------------------------------------------------------------------------------- |
-| repo variable | `FIREBASE_STAGING_PROJECT_ID`         | ID do projeto de staging (liga os deploys de preview/staging)                               |
-| repo variable | `FIREBASE_PROJECT_ID`                 | ID do projeto de produção (liga o deploy por tag)                                           |
-| secret        | `FIREBASE_SERVICE_ACCOUNT_STAGING`    | JSON da service account de deploy (gerar com `firebase init hosting:github` ou console IAM) |
-| secret        | `FIREBASE_SERVICE_ACCOUNT_PRODUCTION` | idem, produção                                                                              |
+| Onde          | Nome                                  | Valor              |
+| ------------- | ------------------------------------- | ------------------ |
+| repo variable | `FIREBASE_STAGING_PROJECT_ID`         | `camparty-staging` |
+| repo variable | `FIREBASE_PROJECT_ID`                 | `camparty`         |
+| secret        | `FIREBASE_SERVICE_ACCOUNT_STAGING`    | SA JSON (staging)  |
+| secret        | `FIREBASE_SERVICE_ACCOUNT_PRODUCTION` | SA JSON (produção) |
 
 ## Changelog
 
@@ -49,3 +49,4 @@ Os workflows (`ci.yml`, `preview.yml`, `deploy-staging.yml`, `deploy-production.
 - **2026-12-24** — Nome decidido: **`flashback`** (domínio `flashback.web.app`; staging `flashback-staging`). Repo GitHub renomeado `click` → `flashback` (packages `@flashback/web` e `@flashback/functions`). Projetos Firebase **ainda não criados** — pendente `firebase login` do mantenedor (CLI sem auth) e upgrade Blaze (cartão, console).
 - **2026-12-24** — Provisionamento real: mantenedor fez `firebase login` + `gcloud auth login` (matheusamorimsouza@gmail.com) e aceitou os ToS do Firebase no console. `flashback`, `partycam`, `picparty`, `partyroll`, `partysnap`, `snapparty` estavam **tomados** no namespace global de IDs; `camparty` foi o nome viável. **Criados: `camparty` (projeto 624720047266) e `camparty-staging` (451191418477), ambos com Firebase anexado + Firestore us-central1 + web app registrado** (SDK configs em `.local/firebase-configs.md`; authDomain deve ser sobrescrito para `<pid>.web.app`). Pendências: billing account existe mas está **fechada** (`01D061-963B6D-D2D9FA`, OPEN=False) → mantenedor deve abri-la (cartão) para o upgrade **Blaze** liberar Storage/Functions; depois: buckets, auth providers, service account do CI + secrets/vars.
 - **2026-12-24** — **Marca final decidida: Camparty.** Repo GitHub renomeado `flashback` → `camparty`; packages `@camparty/web` e `@camparty/functions`; docs e emulators (`demo-camparty`) atualizados.
+- **2026-12-24** — **Blaze + CI live:** mantenedor criou a billing account `BillingMatheus-Camparty` (`018C8D-F6384E-7BAC1D`, BRL) e o CLI vinculou aos dois projetos (billingEnabled ✓). Orçamentos criados (R$ 50/projeto, alertas em R$5/R$25/R$50 ≈ US$1/5/10). APIs `firebasestorage` habilitadas; buckets default **pendem do console** (nome-domínio exige o fluxo privilegiado do console — gcloud bloqueia). Auth anônimo via Admin API retornou `CONFIGURATION_NOT_FOUND` (config nasce no console). Service accounts `github-deploy` criadas nos dois projetos (roles/editor) + secrets/vars no GitHub → **workflows ativos**. Notas: quota project do CLI setado para `camparty` (SDK usava um interno bloqueado); moeda do orçamento é **BRL**, não USD.
