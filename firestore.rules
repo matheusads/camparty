@@ -1,8 +1,10 @@
 rules_version = '2';
 
-// Baseline v1 do modelo do AGENTS.md §4 — testar no emulator antes de depender.
-// Transições de status e reprocesso são feitos apenas via Functions (Admin SDK,
-// que ignora estas rules). Admin = custom claim `admin` (ver AGENTS.md §4).
+// Baseline v2 — contrato conforme docs/data-model.md (decisões dez/2026: Q1-b, Q2, R3, R4):
+// - eventId == slug completo: o link é a credencial; unicidade do slug é estrutural (doc id).
+// - events legível por GET para quem tem o id; LIST negado (sem enumeração).
+// - Troca de filtro pós-upload SÓ via callable reprocessPhoto (Admin SDK): update de photos é admin-only.
+// - Transições de status e contadores são feitos apenas via Functions (Admin SDK, ignora estas rules).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -20,44 +22,54 @@ service cloud.firestore {
     }
 
     match /events/{eventId} {
-      allow read: if isMember(eventId) || isAdmin();
-      allow create, update, delete: if isAdmin();
+      // O id é o slug (imprevisível): quem tem o link lê o evento; enumeração bloqueada.
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAdmin()
+        && request.resource.data.inviteSlug == eventId
+        && request.resource.data.name is string;
+      allow update, delete: if isAdmin();
 
-      // Auto-entrada: o link é a credencial — o slug informado deve bater com o do evento.
+      // Saber o eventId (= slug) é ter o link; o slug enviado deve bater com o próprio id.
       match /members/{uid} {
         allow read: if isSignedIn() && (request.auth.uid == uid || isMember(eventId) || isAdmin());
         allow create: if isSignedIn()
           && request.auth.uid == uid
-          && request.resource.data.slug == get(/databases/$(database)/documents/events/$(eventId)).data.inviteSlug;
+          && request.resource.data.slug == eventId;
         allow update, delete: if isAdmin();
       }
     }
 
     match /photos/{photoId} {
-      allow read: if isAdmin()
-        || (resource.data != null && isMember(resource.data.eventId));
+      allow read: if isAdmin() || isMember(resource.data.eventId);
 
-      // Upload: cria o doc antes do arquivo; status inicial fixo e autor = usuário logado.
+      // Upload: o cliente cria o doc antes do arquivo, com o contrato de campos congelado (R4).
       allow create: if isSignedIn()
         && isMember(request.resource.data.eventId)
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'uploading'
+        && request.resource.data.presetId is string
         && request.resource.data.authorName is string
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.source in ['gallery', 'camera']
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'authorName',
+          'eventId',
+          'status',
+          'presetId',
+          'createdAt',
+          'source',
+          'originalPath'
+        ]);
 
-      // Trocar filtro depois: só o presetId, só pelo autor (re-render via callable).
-      allow update: if isAdmin()
-        || (isSignedIn()
-          && request.auth.uid == resource.data.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['presetId']));
-
-      allow delete: if isAdmin();
+      // Cliente não edita fotos: reprocesso/troca de filtro é via callable (R3); delete sem cascata é admin-only (R6).
+      allow update, delete: if isAdmin();
     }
 
-    // Config operacional (ex.: lista de slugs reservados) — só admin.
+    // Config operacional — só admin.
     match /config/{docId} {
-      allow read: if isAdmin();
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
   }
 }
