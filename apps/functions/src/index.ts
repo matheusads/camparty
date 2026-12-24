@@ -1,8 +1,216 @@
+import { initializeApp } from "firebase-admin/app";
+import {
+  type DocumentData,
+  type DocumentReference,
+  FieldValue,
+  getFirestore,
+  Timestamp,
+} from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import { onCall } from "firebase-functions/v2/https";
 import { setGlobalOptions } from "firebase-functions/v2/options";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onObjectFinalized } from "firebase-functions/v2/storage";
+import { isOrphaned, ORPHAN_TTL_HOURS, orphanCutoff } from "./orphans";
+import { derivedPaths, parseOriginalPath } from "./paths";
+import { renderDerivatives } from "./pipeline";
+import { normalizePresetId } from "./presets";
+
+initializeApp();
 
 // Tudo em us-central1, explícito — ver AGENTS.md §5.
 setGlobalOptions({ region: "us-central1", maxInstances: 10 });
 
-/** Checagem de wiring dos deploys; será substituído à medida que as callables reais chegarem. */
+/** Opções de upload dos derivados: WebP, upload simples (sem multipart). */
+const SAVE_DERIVED: { contentType: string; resumable: boolean } = {
+  contentType: "image/webp",
+  resumable: false,
+};
+
+async function markFailed(photoRef: DocumentReference<DocumentData>, err: unknown): Promise<void> {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`Falha ao processar foto ${photoRef.path}:`, message);
+  await photoRef.update({
+    status: "failed",
+    error: message.slice(0, 500),
+    failedAt: FieldValue.serverTimestamp(),
+  });
+}
+
+/**
+ * A peça que transforma upload em foto visível (E5, AGENTS.md §4): dispara no
+ * finalize de upload no Storage, gera os derivados (thumb 400 / feed 2048 /
+ * versão filtrada) a partir do original e marca `ready` — status e contadores
+ * só via Admin SDK (as rules negam isso ao cliente de propósito).
+ *
+ * 2 GiB / 120s por invocação: decodificar HEIC de 48 MP em WASM + renders
+ * (§6 estimou ~2 GiB × ~5s por foto — sobra folga no free tier).
+ */
+export const processPhotoUpload = onObjectFinalized(
+  { memory: "2GiB", timeoutSeconds: 120 },
+  async (event) => {
+    const object = event.data;
+    if (!object.name) {
+      return;
+    }
+    const ref = parseOriginalPath(object.name);
+    if (!ref) {
+      return; // só reage a originals/{eventId}/{uid}/{photoId}.{ext}
+    }
+    const { eventId, uid, photoId } = ref;
+
+    const db = getFirestore();
+    const photoRef = db.doc(`photos/${photoId}`);
+
+    // Contrato (§4): o doc nasce ANTES do upload. Se não existe, o cliente
+    // quebrou o contrato — registrar como failed para o admin reprocessar:
+    // o original está no bucket e nenhuma foto pode ficar invisível.
+    const photoSnap = await photoRef.get();
+    if (!photoSnap.exists) {
+      await photoRef.set({
+        eventId,
+        uid,
+        status: "failed",
+        error:
+          "Doc da foto não existia quando o upload finalizou — o cliente deve criá-lo antes de subir.",
+        presetId: "normal",
+        authorName: null,
+        createdAt: FieldValue.serverTimestamp(),
+        failedAt: FieldValue.serverTimestamp(),
+      });
+      return;
+    }
+    const photo = photoSnap.data() ?? {};
+
+    // Idempotência: evento reentregue de foto já pronta não re-renderiza
+    // nem re-conta (o download nem acontece).
+    if (photo.status === "ready") {
+      return;
+    }
+
+    if (photo.eventId !== eventId) {
+      console.warn(
+        `photos/${photoId}: eventId do doc (${photo.eventId}) difere do caminho (${eventId})`,
+      );
+    }
+
+    const presetId = normalizePresetId(photo.presetId);
+    if (presetId !== photo.presetId) {
+      console.warn(
+        `photos/${photoId}: presetId inválido (${photo.presetId}) — renderizando como 'normal'`,
+      );
+    }
+
+    try {
+      const bucket = getStorage().bucket(object.bucket);
+      const [original] = await bucket.file(object.name).download();
+      const rendered = await renderDerivatives(
+        original,
+        { fileName: object.name, contentType: object.contentType },
+        presetId,
+      );
+
+      // Derivados sobem ANTES do status: um doc 'ready' sem arquivo no bucket
+      // seria pior que um 'failed' reprocessável. Paths idênticos em retry —
+      // conteúdo determinístico, último write vence, sem efeito visível.
+      const paths = derivedPaths(eventId, photoId, presetId);
+      const uploads: Promise<void>[] = [
+        bucket.file(paths.thumb).save(rendered.thumb, SAVE_DERIVED),
+        bucket.file(paths.feed).save(rendered.feed, SAVE_DERIVED),
+      ];
+      if (paths.filtered && rendered.filtered) {
+        uploads.push(bucket.file(paths.filtered).save(rendered.filtered, SAVE_DERIVED));
+      }
+      await Promise.all(uploads);
+
+      // Transação: status + contadores atômicos. Um evento concorrente
+      // (ou reentrega) vê 'ready' e não incrementa duas vezes.
+      await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(photoRef);
+        if (fresh.data()?.status === "ready") {
+          return;
+        }
+        const update: Record<string, unknown> = {
+          status: "ready",
+          // Contrato para o feed (E4/E6): exibir `filtered ?? feed`; grid usa
+          // o thumb + CSS do preset (preview ≈ render, §4).
+          derivatives: paths,
+          processedAt: FieldValue.serverTimestamp(),
+        };
+        if (presetId !== photo.presetId) {
+          update.presetId = presetId; // documenta o que foi de fato renderizado
+        }
+        tx.update(photoRef, update);
+
+        // Contadores exatos no doc do evento (§4). `photographers/{uid}`
+        // (só via Admin SDK, clients não leem) guarda quantos ready o autor
+        // já teve — é o que detecta o 1º ready e incrementa fotógrafos uma
+        // única vez mesmo com uploads em rajada processando em paralelo.
+        const statRef = db.doc(`events/${eventId}/photographers/${uid}`);
+        const stat = await tx.get(statRef);
+        tx.set(
+          statRef,
+          {
+            readyCount: FieldValue.increment(1),
+            authorName: photo.authorName ?? null,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
+        const eventUpdate: Record<string, unknown> = { photoCount: FieldValue.increment(1) };
+        if (!(stat.data()?.readyCount > 0)) {
+          eventUpdate.photographerCount = FieldValue.increment(1);
+        }
+        tx.update(db.doc(`events/${eventId}`), eventUpdate);
+      });
+    } catch (err) {
+      // Sem retry automático: falha fica visível como 'failed' e o admin
+      // reprocessa (E7). Distinção transitório/permanente não vale a
+      // complexidade no V1.
+      await markFailed(photoRef, err);
+    }
+  },
+);
+
+/**
+ * Órfãos (§4): docs `uploading` parados há mais de 48h viram `failed`
+ * (reprocessáveis pelo admin). Diária às 04:00, horário de Brasília.
+ */
+export const markOrphanedUploads = onSchedule(
+  { schedule: "0 4 * * *", timeZone: "America/Sao_Paulo" },
+  async () => {
+    const db = getFirestore();
+    const now = new Date();
+    const snap = await db
+      .collection("photos")
+      .where("status", "==", "uploading")
+      .where("createdAt", "<", Timestamp.fromDate(orphanCutoff(now)))
+      .get();
+    if (snap.empty) {
+      return;
+    }
+    const error = `Upload não concluído em ${ORPHAN_TTL_HOURS}h (foto órfã) — reprocessável pelo admin.`;
+    let batch = db.batch();
+    let inBatch = 0;
+    for (const doc of snap.docs) {
+      // Dupla checagem com a lógica pura (null/ausente também é órfão).
+      const createdAt = doc.get("createdAt");
+      if (!isOrphaned(createdAt instanceof Timestamp ? createdAt.toDate() : undefined, now)) {
+        continue;
+      }
+      batch.update(doc.ref, { status: "failed", error, failedAt: FieldValue.serverTimestamp() });
+      inBatch += 1;
+      if (inBatch === 450) {
+        await batch.commit();
+        batch = db.batch();
+        inBatch = 0;
+      }
+    }
+    if (inBatch > 0) {
+      await batch.commit();
+    }
+  },
+);
+
+/** Checagem de wiring dos deploys (responde `{ok:true}`) — não é feature. */
 export const ping = onCall(() => ({ ok: true, at: new Date().toISOString() }));
