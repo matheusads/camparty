@@ -35,6 +35,11 @@ jobs:
 
       - run: pnpm build
 
+      # Env das functions a partir de secret (AGENTS.md §4); o firebase-tools
+      # deploya .env.<projectId> automaticamente. Vazio = nenhum admin.
+      - name: Write functions env (ADMIN_EMAILS)
+        run: echo "ADMIN_EMAILS=${{ secrets.ADMIN_EMAILS }}" > apps/functions/.env.camparty
+
       - run: >
           pnpm exec firebase deploy --force
           --project ${{ vars.FIREBASE_PROJECT_ID }}
