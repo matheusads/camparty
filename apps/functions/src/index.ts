@@ -13,7 +13,7 @@ import { isOrphaned, ORPHAN_TTL_HOURS, orphanCutoff } from "./orphans";
 import { derivedPaths, parseOriginalPath } from "./paths";
 import { renderDerivatives } from "./pipeline";
 import { normalizePresetId } from "./presets";
-import { decideUpload, markFailed } from "./upload-guard";
+import { claimProcessing, decideUpload, markFailed } from "./upload-guard";
 
 // Admin SDK: inicializa uma vez por instância (module load).
 if (getApps().length === 0) {
@@ -42,7 +42,9 @@ const SAVE_DERIVED: { contentType: string; resumable: boolean } = {
  *
  * Guardas antes de qualquer download/decode (review E5, upload-guard.ts):
  * doc amarrado ao caminho, evento real e membership — divergência ou
- * evento fantasma (R10) vira `failed` sem gastar render.
+ * evento fantasma (R10) vira `failed` sem gastar render. Antes do render
+ * ainda há o lock anti-duplicação: transação para `processing` — só uma
+ * invocação concorrente paga o download/render.
  *
  * 2 GiB / 120s por invocação: decodificar HEIC de 48 MP em WASM + renders
  * (§6 estimou ~2 GiB × ~5s por foto — sobra folga no free tier).
@@ -111,6 +113,14 @@ export const processPhotoUpload = onObjectFinalized(
       // ausente: marca failed com erro claro ANTES de qualquer
       // download/decode — sem render, sem derivados, custo zero de ataque.
       await markFailed(db, photoRef, decision.error);
+      return;
+    }
+
+    // Lock anti-duplicação (review E5): invocações concorrentes do mesmo
+    // finalize passam juntas pela decisão acima (ambas veem 'uploading') —
+    // só uma ganha esta transição para 'processing' e paga o
+    // download/render; a outra retorna aqui, sem gastar nada.
+    if (!(await claimProcessing(db, photoRef))) {
       return;
     }
 
@@ -197,7 +207,9 @@ export const processPhotoUpload = onObjectFinalized(
 
 /**
  * Órfãos (§4): docs `uploading` parados há mais de 48h viram `failed`
- * (reprocessáveis pelo admin). Diária às 04:00, horário de Brasília.
+ * (reprocessáveis pelo admin). Também varre `processing`: holder do lock
+ * morto sem passar pelo catch (timeout/OOM kill) deixaria o doc travado e
+ * invisível para sempre. Diária às 04:00, horário de Brasília.
  */
 export const markOrphanedUploads = onSchedule(
   { schedule: "0 4 * * *", timeZone: "America/Sao_Paulo" },
@@ -206,13 +218,13 @@ export const markOrphanedUploads = onSchedule(
     const now = new Date();
     const snap = await db
       .collection("photos")
-      .where("status", "==", "uploading")
+      .where("status", "in", ["uploading", "processing"])
       .where("createdAt", "<", Timestamp.fromDate(orphanCutoff(now)))
       .get();
     if (snap.empty) {
       return;
     }
-    const error = `Upload não concluído em ${ORPHAN_TTL_HOURS}h (foto órfã) — reprocessável pelo admin.`;
+    const error = `Upload/processamento não concluído em ${ORPHAN_TTL_HOURS}h (foto órfã) — reprocessável pelo admin.`;
     let batch = db.batch();
     let inBatch = 0;
     for (const doc of snap.docs) {

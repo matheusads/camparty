@@ -41,11 +41,14 @@ export interface UploadPathFacts {
 export type UploadDecision =
   /** Doc da foto não existia — criar como failed (contrato §4: doc nasce antes do arquivo). */
   | { action: "repair-doc"; error: string }
-  /** Foto já ready — reentrega de evento não re-renderiza nem re-conta. */
+  /**
+   * Foto já ready (terminada) ou processing (outra invocação renderizando) —
+   * reentrega de evento não re-renderiza nem re-conta.
+   */
   | { action: "skip" }
   /** Rejeitar SEM render: marcar failed e não tocar no bucket (nem download, nem decode). */
   | { action: "fail"; error: string }
-  /** Segue o processamento normal (download → render → transação). */
+  /** Segue o processamento normal (lock → download → render → transação). */
   | { action: "process" };
 
 export const PHOTO_DOC_MISSING_ERROR =
@@ -90,8 +93,11 @@ export function decideUpload(facts: UploadFacts, path: UploadPathFacts): UploadD
 
   const photo = facts.photo ?? {};
 
-  // ready é terminal: foto visível e contada; reentrega do evento é no-op.
-  if (photo.status === "ready") {
+  // ready é terminal (foto visível e contada) e processing significa que
+  // outra invocação segurou o lock e está renderizando — em ambos, no-op.
+  // A checagem autoritativa do lock é transacional (claimProcessing); isto
+  // é o atalho barato da leitura inicial.
+  if (photo.status === "ready" || photo.status === "processing") {
     return { action: "skip" };
   }
 
@@ -119,6 +125,43 @@ export function decideUpload(facts: UploadFacts, path: UploadPathFacts): UploadD
   }
 
   return { action: "process" };
+}
+
+/**
+ * Pode assumir o lock de processamento? Não quando o status é terminal
+ * (`ready`) ou ocupado (`processing` — outra invocação renderizando).
+ */
+export function canClaimProcessing(currentStatus: unknown): boolean {
+  return currentStatus !== "ready" && currentStatus !== "processing";
+}
+
+/**
+ * Lock anti-duplicação (review E5): a entrega do finalize é at-least-once,
+ * então invocações concorrentes da mesma foto passam JUNTAS pela checagem
+ * de status (ambas veem `uploading`) e, sem lock, ambas pagariam
+ * download+render. Esta transação é a porta: só quem ganha a transição
+ * para `processing` prossegue — quem encontra `ready`/`processing` (ou
+ * perde a corrida) retorna cedo, antes de gastar qualquer recurso.
+ *
+ * `processing` também é o que permite recuperar holder morto: se a
+ * invocação for morta sem passar pelo catch (timeout/OOM kill), o doc
+ * fica em `processing` até o sweep de órfãos devolvê-lo a `failed`.
+ */
+export async function claimProcessing(
+  db: Firestore,
+  photoRef: DocumentReference<DocumentData>,
+): Promise<boolean> {
+  return db.runTransaction(async (tx) => {
+    const current = (await tx.get(photoRef)).data()?.status;
+    if (!canClaimProcessing(current)) {
+      return false;
+    }
+    tx.update(photoRef, {
+      status: "processing",
+      processingAt: FieldValue.serverTimestamp(),
+    });
+    return true;
+  });
 }
 
 /**
