@@ -1,0 +1,40 @@
+name: Deploy staging
+
+# Merge em develop -> projeto de staging (hosting + functions + rules + índices).
+# Inerte até as vars/secrets existirem (docs/infra.md).
+
+on:
+  push:
+    branches: [develop]
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: vars.FIREBASE_STAGING_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
+
+      - run: pnpm build
+
+      - run: >
+          pnpm exec firebase deploy
+          --project ${{ vars.FIREBASE_STAGING_PROJECT_ID }}
+          --only hosting,functions,firestore:rules,firestore:indexes,storage

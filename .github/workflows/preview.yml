@@ -1,0 +1,35 @@
+name: Hosting preview
+
+# Cada PR (tarefa grande) gera uma versão própria de teste:
+# preview channel do Firebase Hosting com URL postada no PR (AGENTS.md §5).
+# Inerte até as vars/secrets existirem (docs/infra.md) — o job simplesmente não roda.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  preview:
+    if: vars.FIREBASE_STAGING_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @click/web build
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
+          projectId: ${{ vars.FIREBASE_STAGING_PROJECT_ID }}
+          channelId: pr-${{ github.event.number }}
+          expires: 30d

@@ -1,0 +1,41 @@
+name: Deploy produção
+
+# Tag v* -> produção, com aprovação manual opcível via GitHub environment
+# `production` (required reviewers configuráveis no console do GitHub).
+# Inerte até as vars/secrets existirem (docs/infra.md).
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.FIREBASE_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PRODUCTION }}
+
+      - run: pnpm build
+
+      - run: >
+          pnpm exec firebase deploy
+          --project ${{ vars.FIREBASE_PROJECT_ID }}
+          --only hosting,functions,firestore:rules,firestore:indexes,storage
