@@ -159,6 +159,11 @@ export class SlugCollisionError extends Error {
 }
 
 export interface CreateEventDeps {
+  /**
+   * Primeira tentativa — o slug exibido no preview do form (o admin viu
+   * este link). Se colidir, as seguintes usam `newSlug` (sufixo novo).
+   */
+  firstSlug?: string;
   /** Gera um slug fresco (sufixo novo) — injetável para testes. */
   newSlug?: (name: string) => string;
   /** Persiste o doc `events/{slug}`; lança SlugCollisionError se o id existir. */
@@ -166,20 +171,21 @@ export interface CreateEventDeps {
 }
 
 /**
- * Cria o evento com slug único (E2b): colisão de id regenera o sufixo e
- * tenta de novo — o doc id É o slug, então slug repetido = doc existente
- * (unicidade estrutural, Q1-b). Devolve o slug vencedor. Erros que não são
- * colisão (rede, permissão) sobem direto, sem retry.
+ * Cria o evento com slug único (E2b): tenta primeiro o slug do preview e,
+ * em colisão de id, regenera o sufixo e tenta de novo — o doc id É o slug,
+ * então slug repetido = doc existente (unicidade estrutural, Q1-b). Devolve
+ * o slug vencedor. Erros que não são colisão (rede, permissão) sobem
+ * direto, sem retry.
  */
 export async function createEventWithUniqueSlug(
   name: string,
   deps: CreateEventDeps,
 ): Promise<string> {
   const newSlug = deps.newSlug ?? ((n: string) => generateEventSlug(n));
+  let slug = deps.firstSlug ?? newSlug(name);
   let lastCollision: SlugCollisionError | null = null;
 
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt++) {
-    const slug = newSlug(name);
     if (!isValidSlug(slug)) {
       throw new Error(`Slug gerado é inválido: ${slug}`);
     }
@@ -191,6 +197,7 @@ export async function createEventWithUniqueSlug(
         throw err;
       }
       lastCollision = err;
+      slug = newSlug(name);
     }
   }
   throw new Error(

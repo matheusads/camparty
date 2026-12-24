@@ -7,12 +7,18 @@ import { createEventWithUniqueSlug, eventCoreData, SlugCollisionError } from "./
  * eventId` e `createdAt: serverTimestamp()` (§3.1; a rule de create exige o
  * par nome/slug, não o timestamp — R7).
  *
- * Transação get→set: o doc **nunca** é sobrescrito — se o slug já existe, o
+ * A primeira tentativa é o slug do preview do form (o link que o admin viu);
+ * transação get→set: o doc **nunca** é sobrescrito — se o slug já existe, o
  * callback lança SlugCollisionError e `createEventWithUniqueSlug` regenera
  * o sufixo e tenta de novo (AGENTS.md §4). Devolve o slug vencedor.
  */
-export async function createEvent(name: string, createdBy: string): Promise<string> {
+export async function createEvent(
+  name: string,
+  createdBy: string,
+  firstSlug?: string,
+): Promise<string> {
   return createEventWithUniqueSlug(name, {
+    firstSlug,
     create: async (slug) => {
       const ref = doc(db, "events", slug);
       await runTransaction(db, async (tx) => {

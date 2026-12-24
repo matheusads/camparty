@@ -107,7 +107,9 @@ function CreateEventForm({
     }
     setError(null);
     setSubmitting(true);
-    createEvent(validation.value, createdBy)
+    // Primeira tentativa = o slug do preview (o link que o admin está vendo);
+    // colisão → createEvent regenera o sufixo e tenta de novo.
+    createEvent(validation.value, createdBy, generateEventSlug(validation.value, suffix))
       .then((slug) => {
         // Sucesso: mostra o link criado, reseta o form para o próximo evento
         // (o slug pode ter sufixo novo se houve colisão — o vencedor é este).

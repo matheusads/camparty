@@ -185,6 +185,19 @@ describe("createEventWithUniqueSlug — colisão regenera o sufixo", () => {
     expect(create).toHaveBeenCalledWith("festa-beta-9x2k");
   });
 
+  it("firstSlug (o slug do preview) é a primeira tentativa", async () => {
+    const create = vi.fn().mockResolvedValue(undefined);
+    const newSlug = vi.fn();
+    const slug = await createEventWithUniqueSlug("Festa Beta", {
+      firstSlug: "festa-beta-9x2k",
+      newSlug,
+      create,
+    });
+    expect(slug).toBe("festa-beta-9x2k"); // criado com o slug que o admin viu
+    expect(create).toHaveBeenCalledWith("festa-beta-9x2k");
+    expect(newSlug).not.toHaveBeenCalled();
+  });
+
   it("colisão → novo sufixo e tenta de novo (nunca sobrescreve)", async () => {
     const calls: string[] = [];
     const create = vi.fn(async (slug: string) => {
@@ -197,14 +210,17 @@ describe("createEventWithUniqueSlug — colisão regenera o sufixo", () => {
     });
     const newSlug = vi
       .fn()
-      .mockReturnValueOnce("festa-beta-9x2k")
       .mockReturnValueOnce("festa-beta-a1b2")
       .mockReturnValueOnce("festa-beta-c3d4");
 
-    const slug = await createEventWithUniqueSlug("Festa Beta", { newSlug, create });
+    const slug = await createEventWithUniqueSlug("Festa Beta", {
+      firstSlug: "festa-beta-9x2k",
+      newSlug,
+      create,
+    });
     expect(slug).toBe("festa-beta-c3d4");
     expect(calls).toEqual(["festa-beta-9x2k", "festa-beta-a1b2", "festa-beta-c3d4"]);
-    expect(newSlug).toHaveBeenCalledTimes(3);
+    expect(newSlug).toHaveBeenCalledTimes(2);
     expect(create).toHaveBeenCalledTimes(3);
   });
 
