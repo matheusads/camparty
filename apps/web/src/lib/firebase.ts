@@ -1,6 +1,7 @@
 import { type FirebaseOptions, initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth } from "firebase/auth";
 import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
+import { connectStorageEmulator, getStorage } from "firebase/storage";
 
 // Emuladores locais (AGENTS.md §5): VITE_USE_EMULATORS=true (ex.:
 // `VITE_USE_EMULATORS=true pnpm --filter @camparty/web dev`).
@@ -25,7 +26,12 @@ export const auth = getAuth(app);
 
 export const db = getFirestore(app);
 
+// Bucket default (*.firebasestorage.app, us-central1 — AGENTS.md §3/§4):
+// uploads diretos do cliente (originals/) e download URLs dos derivados.
+export const storage = getStorage(app);
+
 if (useEmulators) {
   connectAuthEmulator(auth, "http://localhost:9099");
   connectFirestoreEmulator(db, "127.0.0.1", 8080);
+  connectStorageEmulator(storage, "127.0.0.1", 9199);
 }

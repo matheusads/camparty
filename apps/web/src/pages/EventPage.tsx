@@ -1,7 +1,15 @@
+import { useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { LoginCard } from "../components/LoginCard";
+import { PhotoGrid } from "../components/PhotoGrid";
+import { QueueStatusWidget } from "../components/QueueStatusWidget";
+import { UploadPanel } from "../components/UploadPanel";
+import type { EventSummary } from "../events/eventEntry";
 import { useEventEntry } from "../events/useEventEntry";
+import { readyPhotosForGrid } from "../feed/feedPhotos";
+import { useEventPhotos } from "../feed/useEventPhotos";
+import { useUploadQueue } from "../upload/useUploadQueue";
 
 /** Bloco amigável para link ruim — com caminho de volta. */
 function LinkProblem({ title, message }: { title: string; message: string }) {
@@ -20,8 +28,74 @@ function LinkProblem({ title, message }: { title: string; message: string }) {
 }
 
 /**
+ * Vista do membro (E4): upload da galeria + fila honesta + grid em tempo
+ * real. Um único listener (compartilhado) alimenta o grid e o widget.
+ */
+function EventMemberView({ event }: { event: EventSummary }) {
+  const { state: authState } = useAuth();
+  const user = authState.status === "authenticated" ? authState.user : null;
+  const { items, enqueue, retryFailed } = useUploadQueue();
+  const { photos, error: feedError } = useEventPhotos(event.eventId, user?.uid ?? null);
+
+  const myUid = user?.uid ?? null;
+  const myRemotes = useMemo(
+    () => (photos !== null && myUid !== null ? photos.filter((photo) => photo.uid === myUid) : []),
+    [photos, myUid],
+  );
+  const gridPhotos = photos === null ? null : readyPhotosForGrid(photos);
+
+  return (
+    <main className="container">
+      <header className="event-header">
+        <p className="event-kicker">Você está na festa</p>
+        <h1>{event.name}</h1>
+        <p className="stats">
+          {event.photoCount} {event.photoCount === 1 ? "foto" : "fotos"} · {event.photographerCount}{" "}
+          {event.photographerCount === 1 ? "fotógrafo" : "fotógrafos"}
+        </p>
+      </header>
+
+      {user && (
+        <UploadPanel
+          meta={{
+            eventId: event.eventId,
+            uid: user.uid,
+            authorName: user.displayName ?? "Convidado",
+          }}
+          enqueue={enqueue}
+        />
+      )}
+
+      <QueueStatusWidget
+        items={items}
+        myRemotes={myRemotes}
+        onRetryFailed={() => void retryFailed()}
+      />
+
+      <section className="feed-section" aria-label="Fotos do evento">
+        <h2>Fotos da festa</h2>
+        {feedError && (
+          <p role="alert" className="error">
+            {feedError}
+          </p>
+        )}
+        {gridPhotos === null ? (
+          <p className="hint">Carregando fotos…</p>
+        ) : (
+          <PhotoGrid photos={gridPhotos} />
+        )}
+      </section>
+
+      <p>
+        <Link to="/">← Voltar para a home</Link>
+      </p>
+    </main>
+  );
+}
+
+/**
  * Entrada por link (E3): resolve `/e/{slug}` → login (se preciso) →
- * membership (`events/{slug}/members/{uid}`) → página mínima do evento.
+ * membership (`events/{slug}/members/{uid}`) → página do evento (E4).
  */
 export function EventPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -109,24 +183,6 @@ export function EventPage() {
         </main>
       );
     case "member":
-      return (
-        <main className="container">
-          <header className="event-header">
-            <p className="event-kicker">Você está na festa</p>
-            <h1>{view.event.name}</h1>
-            <p className="stats">
-              {view.event.photoCount} {view.event.photoCount === 1 ? "foto" : "fotos"} ·{" "}
-              {view.event.photographerCount}{" "}
-              {view.event.photographerCount === 1 ? "fotógrafo" : "fotógrafos"}
-            </p>
-          </header>
-          <p className="hint">
-            O feed de fotos aparece aqui — em tempo real, conforme os convidados enviarem (E4–E6).
-          </p>
-          <p>
-            <Link to="/">← Voltar para a home</Link>
-          </p>
-        </main>
-      );
+      return <EventMemberView event={view.event} />;
   }
 }

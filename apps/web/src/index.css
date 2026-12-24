@@ -177,6 +177,181 @@ form input {
   font-size: 0.95rem;
 }
 
+/* E4 — upload + feed em tempo real */
+
+.upload-panel {
+  margin: 1rem 0 0.5rem;
+}
+
+.upload-label {
+  text-align: center;
+  cursor: pointer;
+}
+
+/* escondido do visual, não da árvore de acessibilidade (label/foco/teclado) */
+.file-input-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.upload-rejections {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+}
+
+.queue-widget {
+  margin: 0.75rem 0 1rem;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+}
+
+.queue-counts {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #444;
+}
+
+.queue-warning {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+  color: #8a5a00;
+}
+
+.queue-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+
+.queue-file {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state-chip {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #ececec;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.state-ready {
+  background: #d8f3dc;
+  color: #1b4332;
+}
+
+.state-processing,
+.state-sent {
+  background: #e7f0ff;
+  color: #1d3e6e;
+}
+
+.state-uploading,
+.state-queued {
+  background: #fff3cd;
+  color: #7a5b00;
+}
+
+.state-upload-failed,
+.state-process-failed {
+  background: #fde2e2;
+  color: #8c2f2f;
+}
+
+.queue-detail {
+  color: #888;
+  font-size: 0.75rem;
+}
+
+.feed-section {
+  margin-top: 1.25rem;
+}
+
+.feed-section h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 0.5rem;
+}
+
+.photo-tile {
+  margin: 0;
+  min-width: 0;
+}
+
+.tile-img,
+.tile-placeholder {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  display: block;
+  border-radius: 8px;
+  background: #ececec;
+}
+
+.tile-placeholder {
+  position: relative;
+}
+
+.tile-placeholder::after {
+  content: "…";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #aaa;
+  font-weight: 700;
+}
+
+.tile-failed::after {
+  content: "";
+}
+
+.tile-failed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #b3261e;
+}
+
+.tile-caption {
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  color: #666;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* E2b — painel admin (/admin) */
 
 .admin-header {
