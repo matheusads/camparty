@@ -1,8 +1,8 @@
 rules_version = '2';
 
-// Baseline v2 — contrato conforme docs/data-model.md (decisões dez/2026: Q1-b, Q2, R3, R4):
+// Baseline v3 (E2b) — contrato conforme docs/data-model.md (decisões dez/2026: Q1-b, Q2, R3, R4):
 // - eventId == slug completo: o link é a credencial; unicidade do slug é estrutural (doc id).
-// - events legível por GET para quem tem o id; LIST negado (sem enumeração).
+// - events legível por GET para quem tem o id; LIST só admin (UI /admin, E2b) — enumeração segue bloqueada para convidados.
 // - Troca de filtro pós-upload SÓ via callable reprocessPhoto (Admin SDK): update de photos é admin-only.
 // - Transições de status e contadores são feitos apenas via Functions (Admin SDK, ignora estas rules).
 service cloud.firestore {
@@ -22,9 +22,9 @@ service cloud.firestore {
     }
 
     match /events/{eventId} {
-      // O id é o slug (imprevisível): quem tem o link lê o evento; enumeração bloqueada.
+      // O id é o slug (imprevisível): quem tem o link lê o evento; listar é só admin (UI /admin, E2b).
       allow get: if true;
-      allow list: if false;
+      allow list: if isAdmin();
       allow create: if isAdmin()
         && request.resource.data.inviteSlug == eventId
         && request.resource.data.name is string;
