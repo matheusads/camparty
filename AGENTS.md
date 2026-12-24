@@ -76,7 +76,21 @@ Plataforma: **GCP via Firebase** (login do Google, domínio `.web.app` grátis, 
 
 ## 9. Agentes (multi-modelo)
 
-O mantenedor usa agentes com modelos diferentes para tarefas diferentes — ex.: **criar com GLM**, **revisar com GPT "Luna"** (não limitado a esses). Papéis:
+O mantenedor usa agentes/serviços diferentes para tarefas diferentes. Lineup atual:
+
+| Serviço | Plano | Papel típico |
+|---|---|---|
+| **OpenCode** (GLM) | — | **Creator**: implementação principal, tarefas maiores, refactors, coordenação do repo |
+| **Codex** (GPT) | Go (pago, com quota) | **Reviewer / tarefas menores**: review de PRs, segunda opinião, correções pontuais |
+| **Gemini** | free | **GCP/Firebase**: dúvidas, configuração e troubleshooting da plataforma; também tarefas menores e reviews |
+
+Diretrizes de uso:
+
+- **Match de tarefa → ferramenta:** código/substantivo → OpenCode/GLM; reviews e ajustes pontuais → Codex; temas GCP/Firebase (config, cotas, emulators, erros de deploy) → preferir Gemini, que tende a ter melhor familiaridade com a plataforma.
+- **Quota também é custo** (§2): Gemini (free) e Codex (plano Go) têm limites de uso — não gastar quota em tarefas triviais que o OpenCode resolve sozinho; agrupar dúvidas menores em uma só consulta.
+- O lineup pode evoluir; manter esta tabela atualizada quando mudar.
+
+Papéis:
 
 - **Creator:** implementa seguindo este arquivo; explica escolhas que afetem custo; roda lint/testes localmente antes de abrir PR.
 - **Reviewer:** foca em correção, segurança (especialmente regras do Firestore/Storage), custo e aderência às convenções; não reescreve código por preferência pessoal.
