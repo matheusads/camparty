@@ -110,7 +110,7 @@ describe("whatsappMessage / whatsappShareUrl — convite pronto (pt-BR)", () => 
     const message = whatsappMessage("Festa Beta", link);
     expect(message).toBe(
       '📷 A câmera da festa chegou!\nEntre no álbum "Festa Beta" e mande suas fotos — elas aparecem na hora para todo mundo:\n' +
-        link,
+        `${link}\n\n— CamParty`,
     );
   });
 
@@ -143,6 +143,7 @@ describe("adminEventFromDoc — mapeia o doc para a listagem", () => {
         name: "Festa Beta",
         photoCount: 12,
         photographerCount: 5,
+        eventDate: { toMillis: () => Date.UTC(2027, 0, 8) },
         createdAt,
       }),
     ).toEqual({
@@ -150,6 +151,7 @@ describe("adminEventFromDoc — mapeia o doc para a listagem", () => {
       name: "Festa Beta",
       photoCount: 12,
       photographerCount: 5,
+      eventDate: Date.UTC(2027, 0, 8),
       createdAtMs: Date.UTC(2026, 11, 25, 12, 0, 0),
     });
   });
@@ -160,6 +162,7 @@ describe("adminEventFromDoc — mapeia o doc para a listagem", () => {
       name: "Festa",
       photoCount: 0,
       photographerCount: 0,
+      eventDate: null,
       createdAtMs: null,
     });
     expect(

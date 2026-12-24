@@ -101,7 +101,7 @@ export function HomePage() {
 
   return (
     <main className="container">
-      <h1>Camparty</h1>
+      <h1>CamParty</h1>
       <p>Álbum de fotos colaborativo do seu evento.</p>
 
       <EnterByLinkForm />

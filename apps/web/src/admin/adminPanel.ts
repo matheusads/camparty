@@ -108,7 +108,7 @@ export function inviteLink(origin: string, slug: string): string {
 
 /** Mensagem pronta (pt-BR) para mandar o convite no WhatsApp. */
 export function whatsappMessage(eventName: string, link: string): string {
-  return `📷 A câmera da festa chegou!\nEntre no álbum "${eventName}" e mande suas fotos — elas aparecem na hora para todo mundo:\n${link}`;
+  return `📷 A câmera da festa chegou!\nEntre no álbum "${eventName}" e mande suas fotos — elas aparecem na hora para todo mundo:\n${link}\n\n— CamParty`;
 }
 
 /** URL de compartilhamento do WhatsApp (abre a lista de conversas). */
