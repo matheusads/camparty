@@ -20,7 +20,21 @@ Como foi feito: conta de teste gratuita (plano grátis, 5 pessoas × 8 fotos), p
 
 **Normal, Dourado, Anos 90, Noite, P&B** — nomes em pt-BR, estética de filme. Valida nossa decisão de 5–8 presets; usar esses como ponto de partida de naming/tuning.
 
-## O que adotamos (mapeado para o Click)
+### Parâmetros observados (dez/2026, extraídos da página de câmera)
+
+| Filme   | Preview CSS (ao vivo)                            | Render final (observado em fotos de teste)                                                           |
+| ------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Normal  | `none`                                           | neutro, gama tonal completa (p1≈12, p99≈233)                                                         |
+| Dourado | `saturate(1.2) contrast(1.05)`                   | render adiciona cast dourado ausente no preview                                                      |
+| Anos 90 | `saturate(0.8) contrast(0.85) brightness(1.08)`  | cast quente (R≈+12 vs G/B), pretos erguidos (p1≈45, "faded"), contraste suave, saturação ~10% abaixo |
+| Noite   | `saturate(0.95) contrast(1.12) brightness(0.96)` | —                                                                                                    |
+| P&B     | `grayscale(1) contrast(1.25) brightness(1.03)`   | —                                                                                                    |
+
+**Lição para o Click:** o preview CSS do flashei é só uma aproximação — o render final adiciona tom/cast que o CSS dele não expressa. Nosso design deve manter **preview ≈ render** (§4): definir cada preset como um conjunto único de parâmetros mapeados 1:1 para CSS filter (cliente) e `sharp` (servidor: `modulate` + linear/contrast + tint), aceitando que presets com cast de cor usem `sepia()`/`hue-rotate()` no CSS e equivalente no sharp.
+
+Outras observações das fotos de teste: plano grátis entrega **900px** no lado maior (o pago seria 1600), com marca d'água; URLs servidas como `img/<eid>/<id>.p.jpg?t=<key>`; JPEG.
+
+### O que adotamos (mapeado para o Click)
 
 | Flashei                                                     | No Click                                              |
 | ----------------------------------------------------------- | ----------------------------------------------------- |
