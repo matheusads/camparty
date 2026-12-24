@@ -2,12 +2,14 @@ import type { DocumentData, DocumentReference, Firestore } from "firebase-admin/
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decideUpload, failedUpdate, markFailed, type UploadFacts } from "./upload-guard";
 
-describe("decideUpload — doc da foto amarrado ao caminho do Storage", () => {
+describe("decideUpload — guardas antes de qualquer download/decode", () => {
   const path = { eventId: "casamento-k3x9", uid: "convidado-1" };
 
   const facts = (overrides: Partial<UploadFacts> = {}): UploadFacts => ({
     photoExists: true,
     photo: { status: "uploading", eventId: path.eventId, uid: path.uid },
+    eventExists: true,
+    memberExists: true,
     ...overrides,
   });
 
@@ -61,6 +63,51 @@ describe("decideUpload — doc da foto amarrado ao caminho do Storage", () => {
     expect(decision).toEqual({
       action: "fail",
       error: expect.stringContaining("ausente"),
+    });
+  });
+
+  it("evento inexistente (R10, evento fantasma) → fail sem render", () => {
+    const decision = decideUpload(facts({ eventExists: false }), path);
+    expect(decision).toEqual({
+      action: "fail",
+      error: expect.stringContaining("Evento inexistente"),
+    });
+    expect(decision).toEqual({
+      action: "fail",
+      error: expect.stringContaining(`events/${path.eventId}`),
+    });
+  });
+
+  it("membership ausente (cinto e suspensórios) → fail sem render", () => {
+    const decision = decideUpload(facts({ memberExists: false }), path);
+    expect(decision).toEqual({
+      action: "fail",
+      error: expect.stringContaining("Sem membership"),
+    });
+  });
+
+  it("divergência doc×caminho ganha do evento inexistente (diagnóstico mais específico)", () => {
+    const decision = decideUpload(
+      facts({
+        photo: { status: "uploading", eventId: "outro", uid: path.uid },
+        eventExists: false,
+      }),
+      path,
+    );
+    expect(decision).toEqual({
+      action: "fail",
+      error: expect.stringContaining("eventId do doc"),
+    });
+  });
+
+  it("doc inexistente + evento fantasma → repair-doc já nasce com erro de evento inexistente", () => {
+    const decision = decideUpload(
+      facts({ photoExists: false, photo: null, eventExists: false }),
+      path,
+    );
+    expect(decision).toEqual({
+      action: "repair-doc",
+      error: expect.stringContaining("Evento inexistente"),
     });
   });
 

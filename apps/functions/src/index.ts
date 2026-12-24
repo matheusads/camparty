@@ -40,6 +40,10 @@ const SAVE_DERIVED: { contentType: string; resumable: boolean } = {
  * versão filtrada) a partir do original e marca `ready` — status e contadores
  * só via Admin SDK (as rules negam isso ao cliente de propósito).
  *
+ * Guardas antes de qualquer download/decode (review E5, upload-guard.ts):
+ * doc amarrado ao caminho, evento real e membership — divergência ou
+ * evento fantasma (R10) vira `failed` sem gastar render.
+ *
  * 2 GiB / 120s por invocação: decodificar HEIC de 48 MP em WASM + renders
  * (§6 estimou ~2 GiB × ~5s por foto — sobra folga no free tier).
  */
@@ -58,10 +62,24 @@ export const processPhotoUpload = onObjectFinalized(
 
     const db = getFirestore();
     const photoRef = db.doc(`photos/${photoId}`);
+    const eventRef = db.doc(`events/${eventId}`);
+    const memberRef = db.doc(`events/${eventId}/members/${uid}`);
 
-    const photoSnap = await photoRef.get();
+    // Guardas do render (review E5) numa única leitura de conjunto (1 round
+    // trip): doc da foto, evento real e membership do autor. Tudo que puder
+    // ser rejeitado aqui é rejeitado ANTES do download/decode — HEIC custa
+    // 2 GiB/120s por invocação, e sem o get do evento um "evento fantasma"
+    // (R10: as rules permitem membership/fotos sob evento inexistente)
+    // seria renderizado antes de a transação falhar no doc inexistente.
+    const [photoSnap, eventSnap, memberSnap] = await db.getAll(photoRef, eventRef, memberRef);
+
     const decision = decideUpload(
-      { photoExists: photoSnap.exists, photo: photoSnap.data() ?? null },
+      {
+        photoExists: photoSnap.exists,
+        photo: photoSnap.data() ?? null,
+        eventExists: eventSnap.exists,
+        memberExists: memberSnap.exists,
+      },
       { eventId, uid },
     );
 
@@ -89,8 +107,9 @@ export const processPhotoUpload = onObjectFinalized(
     }
 
     if (decision.action === "fail") {
-      // Doc não amarrado ao caminho do Storage (eventId/uid divergentes):
-      // marca failed com erro claro ANTES de qualquer download/decode.
+      // Doc não amarrado ao caminho, evento inexistente (R10) ou membership
+      // ausente: marca failed com erro claro ANTES de qualquer
+      // download/decode — sem render, sem derivados, custo zero de ataque.
       await markFailed(db, photoRef, decision.error);
       return;
     }

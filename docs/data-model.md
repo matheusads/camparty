@@ -68,7 +68,7 @@ Acesso (rules v2, linhas 35–39):
 - **create**: o próprio uid, logado, com `slug == eventId` — comparação **direta com o id do caminho**, sem `get()` na rule (v2, Q1-b: zero lookups, longe dos limites 10/20 do §5.4). A igualdade com `inviteSlug` vem em cascata da rule de create de events.
 - **update/delete**: só admin (membro não sai do evento no V1).
 
-Comportamentos esperados: re-entrar com o mesmo uid → create falha (doc já existe) → o cliente faz um get e trata como sucesso. Sessão anônima perdida → novo uid → novo member doc; as fotos antigas continuam atribuídas ao uid antigo, mas o `authorName` delas permanece intacto (princípio 4). Nota: a rule de create **não checa existência do evento** (de propósito, zero lookups) — o fluxo do cliente valida o link antes com o `get` público; um member eventual sob evento inexistente é inócuo (R10).
+Comportamentos esperados: re-entrar com o mesmo uid → create falha (doc já existe) → o cliente faz um get e trata como sucesso. Sessão anônima perdida → novo uid → novo member doc; as fotos antigas continuam atribuídas ao uid antigo, mas o `authorName` delas permanece intacto (princípio 4). Nota: a rule de create **não checa existência do evento** (de propósito, zero lookups) — o fluxo do cliente valida o link antes com o `get` público; um member eventual sob evento inexistente é inócuo (R10), porque a trigger de upload da E5 faz `get` do evento e da membership **antes de qualquer render** — upload sob evento inexistente vira `failed` sem decodificar nada.
 
 ### 3.3 `photos/{photoId}`
 
@@ -95,14 +95,16 @@ Qual derivado o feed/fullscreen exibe (neutro vs. filtrado) é decisão de UI da
 
 Ciclo de vida do `status`:
 
-| De        | Para      | Quem                | Gatilho                                                         |
-| --------- | --------- | ------------------- | --------------------------------------------------------------- |
-| —         | uploading | autor               | create do doc, antes do upload do arquivo                       |
-| uploading | ready     | Function            | derivados gravados com sucesso                                  |
-| uploading | failed    | Function            | erro no processamento (decode, render, write)                   |
-| uploading | failed    | scheduled function  | órfão parado há >48h                                            |
-| failed    | ready     | Function (callable) | admin reprocessa (`reprocessPhoto`)                             |
-| ready     | ready     | Function (callable) | troca de filtro: nova render, paths novos, status não muda (Q3) |
+| De        | Para      | Quem                | Gatilho                                                                                                                                      |
+| --------- | --------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| —         | uploading | autor               | create do doc, antes do upload do arquivo                                                                                                    |
+| uploading | ready     | Function            | derivados gravados com sucesso                                                                                                               |
+| uploading | failed    | Function            | erro no processamento (decode, render, write) **ou rejeição pré-render** (doc×caminho divergente, evento/membership inexistente — review E5) |
+| uploading | failed    | scheduled function  | órfão parado há >48h                                                                                                                         |
+| failed    | ready     | Function (callable) | admin reprocessa (`reprocessPhoto`)                                                                                                          |
+| ready     | ready     | Function (callable) | troca de filtro: nova render, paths novos, status não muda (Q3)                                                                              |
+
+`ready` é terminal na trigger: uma invocação duplicada que falhe depois de outra ter concluído **não** reverte o status — a transição para `failed` é transacional e condicional ao status atual (review E5).
 
 Acesso (rules v2, linhas 43–67):
 

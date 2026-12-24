@@ -18,10 +18,18 @@ export interface PhotoGuardFacts {
   uid?: unknown;
 }
 
-/** Estado que a trigger lê ANTES de renderizar. */
+/** Estado que a trigger lê ANTES de renderizar (uma leitura de conjunto). */
 export interface UploadFacts {
   photoExists: boolean;
   photo: PhotoGuardFacts | null;
+  /** events/{eventId} existe? — guarda anti-custo R10 (evento fantasma). */
+  eventExists: boolean;
+  /**
+   * events/{eventId}/members/{uid} existe? Cinto e suspensórios: pelas
+   * rules, todo doc de foto legítimo nasce com membership — ausência é
+   * bypass de rules ou anomalia de dados.
+   */
+  memberExists: boolean;
 }
 
 /** O que o caminho do objeto no Storage diz sobre o dono do upload. */
@@ -43,6 +51,14 @@ export type UploadDecision =
 export const PHOTO_DOC_MISSING_ERROR =
   "Doc da foto não existia quando o upload finalizou — o cliente deve criá-lo antes de subir.";
 
+export function eventMissingError(eventId: string): string {
+  return `Evento inexistente: não há doc events/${eventId} para este upload — nada foi processado (evento fantasma, R10).`;
+}
+
+export function memberMissingError(eventId: string, uid: string): string {
+  return `Sem membership: events/${eventId}/members/${uid} não existe — nada foi processado.`;
+}
+
 /** Valor ausente/inválido em mensagem de erro — mais legível que undefined. */
 const show = (value: unknown): string =>
   typeof value === "string" && value.length > 0 ? value : "ausente";
@@ -50,16 +66,25 @@ const show = (value: unknown): string =>
 /**
  * Decisão pura da trigger: o que fazer com o finalize de
  * `originals/{eventId}/{uid}/{photoId}.{ext}` ANTES de gastar qualquer
- * recurso. O doc da foto tem que estar amarrado ao caminho do Storage —
- * `eventId`/`uid` divergentes viram `failed` com erro claro, sem render
- * (antes disso o eventId divergente só gerava console.warn e o uid nem
- * era validado).
+ * recurso. Três guardas (review E5):
+ *
+ * 1. Doc amarrado ao caminho do Storage — `eventId`/`uid` divergentes
+ *    viram `failed` com erro claro, sem render (antes o eventId divergente
+ *    só gerava console.warn e o uid nem era validado).
+ * 2. Evento real (R10): as rules permitem membership/fotos sob evento
+ *    inexistente; sem esta guarda a trigger decodificaria HEIC
+ *    (2 GiB/120s por invocação) e gravaria derivados antes de a transação
+ *    dos contadores falhar no `events/{eventId}` inexistente — custo
+ *    repetível por cliente desonesto.
+ * 3. Membership do autor (cinto e suspensórios da 2).
  */
 export function decideUpload(facts: UploadFacts, path: UploadPathFacts): UploadDecision {
   if (!facts.photoExists) {
     return {
       action: "repair-doc",
-      error: PHOTO_DOC_MISSING_ERROR,
+      // Sem evento real, o rompimento de contrato já nasce com o motivo
+      // mais fundamental no erro — é o que o admin vê ao reprocessar.
+      error: facts.eventExists ? PHOTO_DOC_MISSING_ERROR : eventMissingError(path.eventId),
     };
   }
 
@@ -81,6 +106,16 @@ export function decideUpload(facts: UploadFacts, path: UploadPathFacts): UploadD
       action: "fail",
       error: `Doc da foto não bate com o caminho do Storage: uid do doc (${show(photo.uid)}) difere do caminho (${path.uid}).`,
     };
+  }
+
+  // R10: sem evento real não há contadores para incrementar — e renderizar
+  // seria custo faturável (decode + derivados) para um evento que não existe.
+  if (!facts.eventExists) {
+    return { action: "fail", error: eventMissingError(path.eventId) };
+  }
+
+  if (!facts.memberExists) {
+    return { action: "fail", error: memberMissingError(path.eventId, path.uid) };
   }
 
   return { action: "process" };
