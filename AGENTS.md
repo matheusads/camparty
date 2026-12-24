@@ -11,6 +11,7 @@ Guia para agentes de IA (e humanos) trabalhando neste repositório. **Leia este 
 - Padrão de uso: picos concentrados durante os eventos (uploads em rajada), pouco uso no resto do tempo.
 - Requisito duro: **nenhuma foto pode ser perdida** (ver §4).
 - **Sem limites de produto** (direção do mantenedor): nenhum cap de convidados ou fotos por usuário, nem fluxos de moderação/rate-limit — a confiança no grupo substitui o anti-abuse. Guardrails apenas técnicos: tamanho/tipo por arquivo nas rules (§4) e alertas de orçamento (§6). Ao estudar o flashei, **não copiar** seus limites, paywalls ou fluxos de aprovação.
+- **Escopo mínimo** (direção do mantenedor): do flashei, pegar **só as funcionalidades principais** — entrar por link, subir fotos, aplicar filtros e navegar pelo feed do evento (+ admin criar evento/reprocessar). O resto que o flashei tiver é **corte, não backlog**; feature nova precisa se justificar contra o prazo (08/01/2027).
 - O prazo curto manda: **MVP testável nos beta events > escopo completo.** Cortar feature é melhor do que atrasar o teste em aparelho real.
 
 ## 2. Princípios
