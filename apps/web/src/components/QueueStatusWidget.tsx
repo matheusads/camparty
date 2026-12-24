@@ -1,4 +1,9 @@
 import {
+  AUTHOR_RETRY_BUTTON_TEXT,
+  type ReprocessPending,
+  reprocessBusyText,
+} from "../reprocess/reprocess";
+import {
   ITEM_STATE_TEXT,
   mergedQueueEntries,
   type QueueItem,
@@ -11,15 +16,29 @@ import {
  * de estados inteira (na fila → subindo → enviada/segura → processando →
  * no álbum), merge da fila local com os docs do listener compartilhado.
  * "Enviada (segura)" é o momento em que a foto não se perde mais.
+ *
+ * E7b: foto minha com `failed` no processamento ganha "Tentar novamente"
+ * → callable `reprocessPhoto({ photoId })` (sem presetId: re-renderiza do
+ * original com o preset atual), com ocupado/erro por foto. Falha de
+ * ENVIO continua no retry da fila local ("Tentar envio de novo").
  */
 export function QueueStatusWidget({
   items,
   myRemotes,
+  canReprocessIds,
+  reprocessPending = {},
+  reprocessErrors = {},
   onRetryFailed,
+  onReprocessFailed,
 }: {
   items: QueueItem[];
   myRemotes: RemotePhoto[];
+  /** photoIds cujo `failed` é meu (autor) — filtra o botão de retry. */
+  canReprocessIds?: ReadonlySet<string>;
+  reprocessPending?: Record<string, ReprocessPending>;
+  reprocessErrors?: Record<string, string>;
   onRetryFailed: () => void;
+  onReprocessFailed: (photoId: string) => void;
 }) {
   const entries = mergedQueueEntries(items, myRemotes);
   const counts = queueCounts(items);
@@ -46,15 +65,38 @@ export function QueueStatusWidget({
         </p>
       )}
       <ul className="queue-list">
-        {entries.slice(0, 12).map((entry) => (
-          <li key={entry.photoId} className="queue-item">
-            <span className="queue-file">{entry.label}</span>
-            <span className={`state-chip state-${entry.state}`}>
-              {ITEM_STATE_TEXT[entry.state]}
-            </span>
-            {entry.detail && <span className="queue-detail">{entry.detail}</span>}
-          </li>
-        ))}
+        {entries.slice(0, 12).map((entry) => {
+          const pending = reprocessPending[entry.photoId];
+          const error = reprocessErrors[entry.photoId];
+          const canReprocess =
+            entry.state === "process-failed" &&
+            (canReprocessIds === undefined || canReprocessIds.has(entry.photoId));
+          return (
+            <li key={entry.photoId} className="queue-item">
+              <span className="queue-file">{entry.label}</span>
+              <span className={`state-chip state-${entry.state}`}>
+                {ITEM_STATE_TEXT[entry.state]}
+              </span>
+              {entry.detail && <span className="queue-detail">{entry.detail}</span>}
+              {canReprocess && (
+                <button
+                  type="button"
+                  className="button-inline"
+                  disabled={pending !== undefined}
+                  aria-busy={pending !== undefined}
+                  onClick={() => onReprocessFailed(entry.photoId)}
+                >
+                  {pending ? reprocessBusyText(pending) : AUTHOR_RETRY_BUTTON_TEXT}
+                </button>
+              )}
+              {error && (
+                <span className="queue-error error" role="alert">
+                  {error}
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {entries.length > 12 && <p className="hint">… e mais {entries.length - 12}</p>}
       {canRetry && (

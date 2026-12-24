@@ -788,3 +788,175 @@ form input {
   width: auto;
   flex: 1;
 }
+
+/* E7b — troca de filtro depois (autor/admin), retry e visão admin de falhas */
+
+.button-inline {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: #fff;
+  color: #111;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.button-inline:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.photo-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+
+.photo-filter-label {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.photo-filter-select {
+  max-width: 100%;
+  min-height: 34px;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: #fff;
+  color: #111;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.photo-filter-select:disabled {
+  opacity: 0.6;
+}
+
+.photo-filter-busy,
+.photo-filter-error {
+  font-size: 0.72rem;
+}
+
+.photo-filter-busy {
+  color: #666;
+}
+
+.photo-filter-error {
+  flex-basis: 100%;
+  color: #b3261e;
+}
+
+.photo-tile .photo-filter {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.15rem;
+  margin-top: 0.25rem;
+}
+
+.photo-tile .photo-filter-select {
+  width: 100%;
+  min-height: 30px;
+  padding: 0.2rem 0.15rem;
+  font-size: 0.7rem;
+  border-radius: 6px;
+}
+
+.photo-tile .photo-filter-busy,
+.photo-tile .photo-filter-error {
+  font-size: 0.62rem;
+  line-height: 1.2;
+}
+
+.queue-item .button-inline {
+  margin-left: auto;
+}
+
+.queue-item .queue-error {
+  flex-basis: 100%;
+  font-size: 0.78rem;
+}
+
+.admin-failures {
+  margin: 0.75rem 0 1rem;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+}
+
+.admin-failures-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.admin-failures .hint {
+  margin: 0;
+}
+
+.failure-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.failure-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  font-size: 0.82rem;
+}
+
+.failure-thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: #fde2e2;
+  flex-shrink: 0;
+}
+
+.failure-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 8rem;
+}
+
+.failure-author {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.failure-id,
+.failure-error {
+  color: #777;
+  font-size: 0.72rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.failure-error {
+  color: #8c2f2f;
+}
+
+.failure-item-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.75rem;
+}

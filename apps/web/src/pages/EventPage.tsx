@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useAdminAccess } from "../admin/useAdminAccess";
 import { useAuth } from "../auth/AuthContext";
+import { AdminFailuresSection } from "../components/AdminFailuresSection";
 import { EventHeader } from "../components/EventHeader";
 import { HighlightsRow } from "../components/HighlightsRow";
 import { LiveCamera } from "../components/LiveCamera";
@@ -16,8 +18,10 @@ import { readyPhotosForGrid } from "../feed/feedPhotos";
 import { highlightsFor, MY_ROLL_KEY, photosByAuthor, uidForHighlightKey } from "../feed/highlights";
 import { useEventLive } from "../feed/useEventLive";
 import { useEventPhotos } from "../feed/useEventPhotos";
+import { useReprocessPhoto } from "../feed/useReprocessPhoto";
 import { loadViewMode, saveViewMode, type ViewMode } from "../feed/viewMode";
 import { DEFAULT_PRESET_ID, type PresetId } from "../presets";
+import { failedPhotosForAuthor } from "../reprocess/reprocess";
 import { useUploadQueue } from "../upload/useUploadQueue";
 
 /** Bloco amigável para link ruim — com caminho de volta. */
@@ -69,6 +73,9 @@ function EventMemberView({ event }: { event: EventSummary }) {
   const { items, enqueue, retryFailed } = useUploadQueue();
   const { photos, error: feedError } = useEventPhotos(event.eventId, user?.uid ?? null);
   const liveEvent = useEventLive(event.eventId, event);
+  const { claim } = useAdminAccess();
+  const isAdmin = claim === "admin";
+  const { pending: reprocessPending, errors: reprocessErrors, reprocess } = useReprocessPhoto();
 
   const [viewMode, setViewMode] = useState<ViewMode>(() => loadViewMode(localStorage));
   const [presetId, setPresetId] = useState<PresetId>(DEFAULT_PRESET_ID);
@@ -79,6 +86,10 @@ function EventMemberView({ event }: { event: EventSummary }) {
   const myUid = user?.uid ?? null;
   const myRemotes = useMemo(
     () => (photos !== null && myUid !== null ? photos.filter((photo) => photo.uid === myUid) : []),
+    [photos, myUid],
+  );
+  const myFailedIds = useMemo(
+    () => new Set(failedPhotosForAuthor(photos ?? [], myUid).map((photo) => photo.photoId)),
     [photos, myUid],
   );
   const gridPhotos = photos === null ? null : readyPhotosForGrid(photos);
@@ -104,6 +115,19 @@ function EventMemberView({ event }: { event: EventSummary }) {
   const onSelectHighlight = (key: string) => {
     // clicar de novo no destaque ativo desfaz o filtro (§4)
     setActiveHighlightKey((current) => (current === key ? null : key));
+  };
+
+  // E7b: callable reprocessPhoto — troca de filtro (autor/admin) e retry
+  // de falhas (sem presetId = preset atual). A UI atualiza via listener.
+  const onReprocess = (photoId: string, presetId?: PresetId) => {
+    void reprocess(photoId, presetId);
+  };
+  const albumReprocess = {
+    viewerUid: myUid,
+    isAdmin,
+    pending: reprocessPending,
+    errors: reprocessErrors,
+    onReprocess,
   };
 
   const enqueueMeta = user
@@ -166,8 +190,22 @@ function EventMemberView({ event }: { event: EventSummary }) {
       <QueueStatusWidget
         items={items}
         myRemotes={myRemotes}
+        canReprocessIds={myFailedIds}
+        reprocessPending={reprocessPending}
+        reprocessErrors={reprocessErrors}
         onRetryFailed={() => void retryFailed()}
+        onReprocessFailed={(photoId) => void reprocess(photoId)}
       />
+
+      {isAdmin && (
+        <AdminFailuresSection
+          eventId={event.eventId}
+          isAdmin={isAdmin}
+          pending={reprocessPending}
+          errors={reprocessErrors}
+          onRetry={(photoId) => void reprocess(photoId)}
+        />
+      )}
 
       <HighlightsRow
         highlights={highlights}
@@ -196,9 +234,9 @@ function EventMemberView({ event }: { event: EventSummary }) {
         {albumPhotos === null ? (
           <p className="hint">Carregando fotos…</p>
         ) : viewMode === "grid" ? (
-          <PhotoGrid photos={albumPhotos} emptyHint={emptyHint} />
+          <PhotoGrid photos={albumPhotos} emptyHint={emptyHint} reprocess={albumReprocess} />
         ) : (
-          <PhotoFeed photos={albumPhotos} emptyHint={emptyHint} />
+          <PhotoFeed photos={albumPhotos} emptyHint={emptyHint} reprocess={albumReprocess} />
         )}
       </section>
 
