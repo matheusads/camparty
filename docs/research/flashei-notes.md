@@ -61,13 +61,9 @@ Nota: flashei é **só captura** (sem upload da galeria). Nós mantemos o upload
 - Postar no story (polaroides/filme), avisos por e-mail, área de cerimonialistas
 - Revelação programada + countdown + "me lembra" — nosso álbum é ao vivo (§4); o momento compartilhado fica por conta do telão
 
-## Telão ao vivo — recomendação custo-benefício (decisão do mantenedor)
+## Telão ao vivo — corte (decisão do mantenedor)
 
-- **O que é:** uma rota fullscreen exibindo as fotos ao vivo numa TV na festa.
-- **Custo:** ~zero (mesmas leituras do Firestore; nenhuma infra nova; 1 página no SPA + listener realtime + fullscreen API).
-- **Esforço:** pequeno.
-- **Benefício no casamento:** alto — é o momento coletivo ver as fotos subindo na TV durante a festa.
-- **Recomendação:** incluir no MVP se o cronograma permitir; senão, primeiro fast-follow. O atraso de 5 min para moderação é opcional e pode vir depois.
+Cortado: não há como compartilhar em tela grande no evento. Caso a realidade mude, o conceito continuaria barato (uma rota fullscreen reutilizando o mesmo listener do feed do §4 — zero infra nova), mas está fora do escopo.
 
 ## Notas técnicas
 
