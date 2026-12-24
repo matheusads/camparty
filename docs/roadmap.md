@@ -71,7 +71,9 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 
 ## E8 — Hardening pro primeiro beta
 
-- Página de privacidade estática → OAuth consent em **produção** (sai do Testing).
+**Status: 🟡 em andamento — página de privacidade entregue (24/12); pendentes consent screen em produção e aparelhos reais.**
+
+- ~~Página de privacidade estática~~ ✅ entregue (24/12): `apps/web/public/privacidade.html` servida em `/privacidade` (rewrite no `firebase.json` + espelho no dev server) com link "Privacidade" na home e no convite/login do evento — pronta para o OAuth consent screen em produção (sair do Testing); **publicação do consent screen no console ainda pendente**.
 - Teste em aparelhos reais (um iPhone e um Samsung, como você pediu): login, câmera, HEIC, rede ruim, perda de sessão anônima.
 - Fixes do que o beta revelar.
 
