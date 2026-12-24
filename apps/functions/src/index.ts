@@ -13,7 +13,7 @@ import { isOrphaned, ORPHAN_TTL_HOURS, orphanCutoff } from "./orphans";
 import { derivedPaths, parseOriginalPath } from "./paths";
 import { renderDerivatives } from "./pipeline";
 import { normalizePresetId } from "./presets";
-import { markFailed } from "./upload-guard";
+import { decideUpload, markFailed } from "./upload-guard";
 
 // Admin SDK: inicializa uma vez por instância (module load).
 if (getApps().length === 0) {
@@ -59,17 +59,21 @@ export const processPhotoUpload = onObjectFinalized(
     const db = getFirestore();
     const photoRef = db.doc(`photos/${photoId}`);
 
-    // Contrato (§4): o doc nasce ANTES do upload. Se não existe, o cliente
-    // quebrou o contrato — registrar como failed para o admin reprocessar:
-    // o original está no bucket e nenhuma foto pode ficar invisível.
     const photoSnap = await photoRef.get();
-    if (!photoSnap.exists) {
+    const decision = decideUpload(
+      { photoExists: photoSnap.exists, photo: photoSnap.data() ?? null },
+      { eventId, uid },
+    );
+
+    if (decision.action === "repair-doc") {
+      // Contrato (§4): o doc nasce ANTES do upload. Se não existe, o cliente
+      // quebrou o contrato — registrar como failed para o admin reprocessar:
+      // o original está no bucket e nenhuma foto pode ficar invisível.
       await photoRef.set({
         eventId,
         uid,
         status: "failed",
-        error:
-          "Doc da foto não existia quando o upload finalizou — o cliente deve criá-lo antes de subir.",
+        error: decision.error,
         presetId: "normal",
         authorName: null,
         createdAt: FieldValue.serverTimestamp(),
@@ -77,19 +81,21 @@ export const processPhotoUpload = onObjectFinalized(
       });
       return;
     }
-    const photo = photoSnap.data() ?? {};
 
-    // Idempotência: evento reentregue de foto já pronta não re-renderiza
-    // nem re-conta (o download nem acontece).
-    if (photo.status === "ready") {
+    if (decision.action === "skip") {
+      // Idempotência: evento reentregue de foto já pronta não re-renderiza
+      // nem re-conta (o download nem acontece).
       return;
     }
 
-    if (photo.eventId !== eventId) {
-      console.warn(
-        `photos/${photoId}: eventId do doc (${photo.eventId}) difere do caminho (${eventId})`,
-      );
+    if (decision.action === "fail") {
+      // Doc não amarrado ao caminho do Storage (eventId/uid divergentes):
+      // marca failed com erro claro ANTES de qualquer download/decode.
+      await markFailed(db, photoRef, decision.error);
+      return;
     }
+
+    const photo = photoSnap.data() ?? {};
 
     const presetId = normalizePresetId(photo.presetId);
     if (presetId !== photo.presetId) {

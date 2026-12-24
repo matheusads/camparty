@@ -1,6 +1,77 @@
 import type { DocumentData, DocumentReference, Firestore } from "firebase-admin/firestore";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { failedUpdate, markFailed } from "./upload-guard";
+import { decideUpload, failedUpdate, markFailed, type UploadFacts } from "./upload-guard";
+
+describe("decideUpload — doc da foto amarrado ao caminho do Storage", () => {
+  const path = { eventId: "casamento-k3x9", uid: "convidado-1" };
+
+  const facts = (overrides: Partial<UploadFacts> = {}): UploadFacts => ({
+    photoExists: true,
+    photo: { status: "uploading", eventId: path.eventId, uid: path.uid },
+    ...overrides,
+  });
+
+  it("doc válido em uploading → process", () => {
+    expect(decideUpload(facts(), path)).toEqual({ action: "process" });
+  });
+
+  it("doc em failed (reentrega do finalize) → process de novo", () => {
+    expect(
+      decideUpload(
+        facts({ photo: { status: "failed", eventId: path.eventId, uid: path.uid } }),
+        path,
+      ),
+    ).toEqual({ action: "process" });
+  });
+
+  it("ready é terminal → skip, mesmo com o resto inconsistente", () => {
+    const decision = decideUpload(
+      facts({ photo: { status: "ready", eventId: "outro-evento", uid: "outro-uid" } }),
+      path,
+    );
+    expect(decision).toEqual({ action: "skip" });
+  });
+
+  it("eventId do doc divergente → fail sem render, erro cita doc e caminho", () => {
+    const decision = decideUpload(
+      facts({ photo: { status: "uploading", eventId: "casamento-OUTRO", uid: path.uid } }),
+      path,
+    );
+    expect(decision).toEqual({
+      action: "fail",
+      error: expect.stringContaining(
+        "eventId do doc (casamento-OUTRO) difere do caminho (casamento-k3x9)",
+      ),
+    });
+  });
+
+  it("uid do doc divergente → fail sem render", () => {
+    const decision = decideUpload(
+      facts({ photo: { status: "uploading", eventId: path.eventId, uid: "intruso" } }),
+      path,
+    );
+    expect(decision).toEqual({
+      action: "fail",
+      error: expect.stringContaining("uid do doc (intruso) difere do caminho (convidado-1)"),
+    });
+  });
+
+  it("eventId/uid ausentes no doc não batem com o caminho", () => {
+    const decision = decideUpload(facts({ photo: { status: "uploading" } }), path);
+    expect(decision).toEqual({
+      action: "fail",
+      error: expect.stringContaining("ausente"),
+    });
+  });
+
+  it("doc inexistente → repair-doc com erro de contrato (§4)", () => {
+    const decision = decideUpload(facts({ photoExists: false, photo: null }), path);
+    expect(decision).toEqual({
+      action: "repair-doc",
+      error: expect.stringContaining("Doc da foto não existia"),
+    });
+  });
+});
 
 /** Double da transação: só get/update, o que markFailed usa. */
 interface FakeTx {
