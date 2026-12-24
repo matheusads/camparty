@@ -1,27 +1,51 @@
-const SUFFIX_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
-const SUFFIX_LENGTH = 4;
-const BASE_MAX_LENGTH = 48;
+/**
+ * Slug do evento usado no link privado: `https://<pid>.web.app/e/{slug}`
+ * (slug escolhido pelo admin + sufixo aleatório curto — AGENTS.md §4).
+ */
 
-/** Sufixo aleatório que torna o link do evento imprevisível (o link é a credencial). */
-export function randomSuffix(length = SUFFIX_LENGTH): string {
-  const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => SUFFIX_ALPHABET[b % SUFFIX_ALPHABET.length] ?? "").join("");
+export const SLUG_MAX_LENGTH = 60;
+
+/**
+ * Formato esperado: minúsculas, números e hífens (sem hífen no início/fim
+ * nem duplicado). Ex.: `meu-casamento-k3x9`.
+ */
+export function isValidSlug(slug: string): boolean {
+  return (
+    slug.length > 0 && slug.length <= SLUG_MAX_LENGTH && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+  );
 }
 
-/** "Meu Casamento!" -> "meu-casamento" (sem acentos, minúsculas, traços). */
-export function slugify(input: string): string {
-  return input
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, BASE_MAX_LENGTH);
-}
+/**
+ * Extrai o slug de um link de evento colado pelo usuário (E3) ou de um
+ * pathname puro. Aceita:
+ *   - URL completa: `https://camparty.web.app/e/meu-casamento-k3x9?x=1`
+ *   - Path: `/e/meu-casamento-k3x9`
+ *   - Relativo: `e/meu-casamento-k3x9`
+ * Retorna o slug decodificado ou null se não casar com `/e/{slug}`.
+ * Não valida o formato — use isValidSlug em seguida.
+ */
+export function parseEventSlug(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    return null;
+  }
 
-/** Slug completo do evento: base escolhida pelo admin + sufixo, ex. "meu-casamento-k3x9". */
-export function generateEventSlug(base: string): string {
-  const baseSlug = slugify(base) || "evento";
-  return `${baseSlug}-${randomSuffix()}`;
+  let pathname: string;
+  try {
+    pathname = new URL(trimmed).pathname;
+  } catch {
+    // Não é URL absoluta — trata como path relativo (completa com "/").
+    pathname = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  }
+
+  const match = /^\/e\/([^/?#]+)/.exec(pathname);
+  if (!match) {
+    return null;
+  }
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    // Sequência % malformada — devolve cru.
+    return match[1];
+  }
 }
