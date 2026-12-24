@@ -1,0 +1,36 @@
+# Infra — estado atual (manter sempre atualizado)
+
+> **Regra para agentes:** qualquer mudança de infra (console, CLI ou CI) DEVE ser refletida neste arquivo no mesmo PR. Não usamos IaC por enquanto — este documento é a fonte da verdade do que existe e do que foi feito manualmente. O que é config versionada no repo (`firebase.json`, `firestore.rules`, `storage.rules`, `firestore.indexes.json`, código das functions) é deployado via CI e não precisa ser listado aqui além do que ajudar a orientar.
+
+Última atualização: 2026-12-24
+
+## Status geral
+
+**Nada provisionado ainda.** Os projetos Firebase ainda não existem — este arquivo começa como checklist de bootstrap.
+
+## Projetos Firebase
+
+| Projeto | ID | Plano | Região | Função | Status |
+|---|---|---|---|---|---|
+| produção | a definir — define o domínio `<pid>.web.app` impresso nos links | Blaze | us-central1 | app do casamento (08/01/2027) | ❌ não criado |
+| staging | a definir (ex.: `click-staging`) | Blaze | us-central1 | testes + eventos beta | ❌ não criado |
+
+## Checklist de bootstrap (executar por projeto)
+
+1. Criar o projeto com ID bem escolhido (imutável, namespace global do `.web.app`).
+2. Upgrade para **Blaze** + alertas de orçamento em US$ 1 / 5 / 10.
+3. Firestore (us-central1), Cloud Storage default (us-central1), Hosting.
+4. Auth: habilitar **Google + Anonymous**; consent screen em produção + página estática de privacy policy no Hosting; `authDomain` = `<pid>.web.app`.
+5. Storage: confirmar soft delete (default) e ativar object versioning.
+6. Functions: região us-central1 em `firebase.json`; env `ADMIN_EMAILS` via secret (nunca no repo público).
+7. CI: service account para deploy de Hosting/channels + secrets no GitHub.
+8. Segundo bucket (backup) + scheduled function de sync diário.
+
+## Manual vs. versionado
+
+- **Versionado no repo (deploy via CI):** `firebase.json`, regras de segurança, índices, código e config das functions.
+- **Manual (documentar aqui a cada passo):** criação de projetos, billing/alertas, OAuth consent screen, secrets, service accounts, buckets de backup, custom claims.
+
+## Changelog
+
+- **2026-12-24** — Documento criado. Nada provisionado; decisões de stack/arquitetura registradas no `AGENTS.md` (região us-central1, Blaze, link como credencial de acesso, login Google + anônimo).

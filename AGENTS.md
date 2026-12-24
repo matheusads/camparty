@@ -4,12 +4,13 @@ Guia para agentes de IA (e humanos) trabalhando neste repositório. **Leia este 
 
 ## 1. O projeto
 
-**Click** é um álbum de fotos colaborativo para eventos: convidados entram via QR code, adicionam fotos, aplicam filtros e navegam pelo álbum. Referência de produto: [flashei.com.br](https://flashei.com.br/) ([tutorial](https://flashei.com.br/ajuda)), **sem** limites de convidados ou fotos por convidado.
+**Click** é um álbum de fotos colaborativo para eventos: convidados entram por um **link privado** gerado pelo admin (QR opcional, apenas como renderização do link para impressos), adicionam fotos, aplicam filtros e navegam pelo álbum. Referência de produto: [flashei.com.br](https://flashei.com.br/) ([tutorial](https://flashei.com.br/ajuda)), **sem** limites de convidados ou fotos por convidado.
 
-- Caso de uso real: **casamento do mantenedor**, com alguns eventos de teste antes.
-- Usuários: grupo pequeno e conhecido (~15 convidados + o casal como admin). Não é um produto de escala massiva.
+- Caso de uso real: **casamento em 08/01/2027** — prazo de ~2 semanas; eventos "beta" antes disso, testando em aparelhos reais.
+- Usuários: grupo pequeno e conhecido (~15 convidados + o casal como admin), **com ou sem conta Google**. Não é um produto de escala massiva.
 - Padrão de uso: picos concentrados durante os eventos (uploads em rajada), pouco uso no resto do tempo.
 - Requisito duro: **nenhuma foto pode ser perdida** (ver §4).
+- O prazo curto manda: **MVP testável nos beta events > escopo completo.** Cortar feature é melhor do que atrasar o teste em aparelho real.
 
 ## 2. Princípios
 
@@ -25,8 +26,8 @@ Plataforma: **GCP via Firebase** (login do Google, domínio grátis, Functions, 
 
 | Camada | Escolha | Status |
 |---|---|---|
-| Hosting do frontend | Firebase Hosting; QR codes apontam para `<project-id>.firebaseapp.com` (idem `authDomain`) | ✅ decidido |
-| Login | Firebase Auth (Google Sign-In, `signInWithRedirect`) | ✅ decidido |
+| Hosting do frontend | Firebase Hosting; links usam `<project-id>.web.app` (idem `authDomain`) | ✅ decidido |
+| Login | Firebase Auth — Google Sign-In (principal) + **anônimo com nome** (fallback p/ convidados sem Google) | ✅ decidido |
 | Banco de dados | Cloud Firestore | ✅ decidido |
 | Arquivos/imagens | Cloud Storage for Firebase (bucket default `*.firebasestorage.app`) | ✅ decidido |
 | Workers / processamento de imagem | Cloud Functions (Node.js + `sharp`) disparadas por upload no Storage | ✅ decidido |
@@ -42,7 +43,7 @@ Princípio central: **o original é subido primeiro e nunca muda**; todo derivad
 
 Fluxo do upload:
 
-1. O cliente gera `photoId` (UUID), enfileira a foto em IndexedDB e cria `photos/{photoId}` no Firestore com status `uploading` e o preset escolhido (rules: só o autor cria, status inicial fixo).
+1. O cliente gera `photoId` (UUID), enfileira a foto em IndexedDB e cria `photos/{photoId}` no Firestore com status `uploading`, o preset escolhido e o `authorName` (rules: só o autor cria, status inicial fixo).
 2. Upload direto do cliente para `originals/{eventId}/{uid}/{photoId}.<ext>` — rules **create-only** (nunca overwrite/delete), com limite de tamanho/tipo (≤25 MB, `image/*`) para proteger a fatura e a integridade.
 3. O upload concluído dispara a Cloud Function (`sharp`), que grava em `derived/{eventId}/{photoId}/`: thumbnail 400px WebP, feed 1440px WebP e a versão filtrada (preset id no nome do arquivo). EXIF rotacionado, metadados/GPS removidos (default do sharp). Status → `ready`/`failed`, **só via Functions** (Admin SDK).
 4. O feed mostra só `ready` (índice composto `eventId + status + createdAt`, versionado no repo); o autor vê as próprias pendentes.
@@ -53,10 +54,11 @@ Detalhes importantes:
 - **Retries:** com rules create-only, retry nunca sobrescreve; o cliente checa se o objeto já existe e, se sim, trata o upload como concluído.
 - **IndexedDB não é garantia:** Safari pode evictar storage de script (ITP, 7 dias sem uso) — a foto só está segura quando o upload termina. Pedir `navigator.storage.persist()` e mostrar status claro na UI. Fechar a aba reinicia o upload do zero (o SDK não retoma entre sessões).
 - **HEIC:** o `sharp` padrão não decodifica; `accept="image/jpeg,image/png,image/webp"` no input faz o iOS transcodar para JPEG no picker; fallback `heic-convert` para os raros HEIC que passarem.
-- **Acesso por evento (membership):** QR abre `https://<pid>.firebaseapp.com/join/{eventId}?t={inviteToken}`; após o sign-in, o cliente cria `events/{eventId}/members/{uid}`, validado por rules via `get()` comparando o token com `events/{eventId}.inviteToken`. Leitura de fotos exige membership.
+- **Acesso por evento (membership):** o admin cria o evento e o app gera o link — **o link é a credencial**: `https://<pid>.web.app/e/{slug}`, com slug escolhido pelo admin + sufixo aleatório curto (ex.: `meu-casamento-k3x9`). Após o sign-in, o cliente cria `events/{eventId}/members/{uid}`, validado por rules via `get()` comparando o slug completo com `events/{eventId}.inviteSlug`. Leitura de fotos exige membership. QR opcional = mesma URL renderizada para impressos.
+- **Login sem Google:** anonymous auth + nome de exibição. Cuidados: a identidade anônima morre se o storage for evictado (ITP) — por isso o `authorName` é gravado no doc da foto no upload, nunca dependendo de lookup de usuário; é possível oferecer upgrade para Google depois. V1: aceitar o risco (evento de uma noite); convidado que perder a sessão reentra pelo mesmo link.
 - **Admin:** e-mails dos admins via **custom claims** — trigger `onUserCreate` compara com `ADMIN_EMAILS` (env/secret do CI, **nunca no repo público**) e marca `admin=true`; rules checam `request.auth.token.admin`.
 - **Órfãos:** scheduled function diária marca `uploading` parado há >48h como `failed` (reprocessável pelo admin).
-- **Sign-in:** `authDomain` **igual** à URL que os QR codes abrem (senão `signInWithRedirect` quebra em browsers que bloqueiam storage de terceiros, ex. Safari). Detectar in-app browsers (Instagram etc.) e pedir para abrir no browser normal.
+- **Sign-in:** `authDomain` **igual ao domínio dos links** (`<pid>.web.app` — sobrescrever o default `firebaseapp.com`), senão `signInWithRedirect` quebra em browsers que bloqueiam storage de terceiros, ex. Safari. Detectar in-app browsers (Instagram etc.) e pedir para abrir no browser normal.
 - **Proteção dos originais:** rules create-only + soft delete e object versioning do bucket (soft delete já vem ativado por padrão) + backup diário para um segundo bucket (scheduled function, sync incremental) + download completo via `gcloud storage cp` após o casamento.
 - **Vídeos:** fora do escopo do V1 (egress de vídeo seria o maior custo do projeto).
 
@@ -65,18 +67,21 @@ Detalhes importantes:
 | Ambiente | Onde | Deploy |
 |---|---|---|
 | local | Firebase Emulator Suite (Auth, Firestore, Storage, Functions) — custo zero | — |
+| teste por tarefa | Firebase Hosting **preview channel** por tarefa grande/PR — URL própria postada no PR | automático no PR |
 | staging | Projeto Firebase separado (ex.: `click-staging`) | automático a cada merge em `develop` |
-| produção | Projeto Firebase separado — **ID imutável e globalmente único** (define o domínio impresso nos QRs; decidir antes de imprimir qualquer material) | por tag `v*` / merge em `main`, via GitHub environment `production` |
+| produção | Projeto Firebase separado — **ID imutável e globalmente único** (define o domínio `<pid>.web.app` dos links; decidir antes de compartilhar qualquer link) | por tag `v*` / merge em `main`, via GitHub environment `production` |
 
+- **Cada tarefa grande gera uma versão própria de teste**: preview channel do Hosting por PR (`--expires 30d` durante os betas; o default é 7d). Preview cobre o frontend — Functions/Firestore são compartilhados com o projeto de staging.
 - **Nunca** apontar local/staging para dados/config de produção.
 - Regras de segurança, índices e `firebase.json` versionados no repo e deployados pelo CI — nunca editados direto no console.
 - Região **us-central1 explícita em tudo** (Firestore, Storage, Functions) — o default do Firebase já é us-central1, mas o erro clássico é misturar sem querer.
+- **`docs/infra.md` é a fonte da verdade do estado da infra** (projetos, billing, secrets, passos manuais, changelog): toda mudança de infra atualiza esse documento no mesmo PR. Sem IaC por enquanto.
 
 ## 6. Custo e cotas (verificado em dez/2026 na página oficial de pricing)
 
 - **Blaze desde o dia 1**: Cloud Storage e Cloud Functions não existem no plano Spark. Alertas de orçamento em **US$ 1 / 5 / 10** (avisam, não travam gastos).
 - **Cotas grátis de Storage só existem em `us-central1/us-west1/us-east1`** (motivo da escolha da região): 5 GB armazenados + **100 GB/mês de download** + 5k uploads/mês. Fora delas, storage e egress são 100% medidos.
-- Firestore (1 GiB, 50k leituras/dia, 20k escritas/dia), Hosting (10 GB, 360 MB/dia) e Auth (50k MAU) **mantêm o free tier no Blaze**.
+- Firestore (1 GiB, 50k leituras/dia, 20k escritas/dia), Hosting (10 GB, 360 MB/dia) e Auth (50k MAU, inclui anônimos) **mantêm o free tier no Blaze**.
 - Functions: 2M invocações/mês + 400k GB-seconds grátis. Pico estimado (3–5k fotos × ~2 GiB × ~5s) ≈ 30–60k GB-s → folga de 6×+.
 - **Estimativa total da temporada: ~US$ 0,50–1** — quase tudo dentro das franquias; o único excedente real é storage (~12 GB × US$ 0,02/GB/mês).
 - Evitar Firebase App Hosting aqui: ganhou franquia de banda em ago/2025, mas o Hosting clássico é mais simples e 100% dentro do free tier (não precisamos de SSR).
@@ -90,7 +95,7 @@ Detalhes importantes:
 - **PRs sempre**, com CI verde; squash-merge preservando a mensagem convencional.
 - Branch protection em `main` e `develop` após os primeiros merges.
 - **CI (PR):** lint + typecheck + testes + build, com cache de dependências e `concurrency` cancelando runs obsoletos.
-- **Deploy:** staging no merge em `develop`; produção em tag `v*`, com aprovação manual opcional via environment. Nenhum deploy manual fora do CI.
+- **Deploy:** preview channel por tarefa grande (no PR, URL de teste no próprio PR); staging estável no merge em `develop`; produção em tag `v*`, com aprovação manual opcional via environment. Nenhum deploy manual fora do CI.
 
 ## 8. Qualidade local (pre-commit)
 
@@ -127,6 +132,7 @@ Independentemente do modelo, todo agente deve:
 2. Questionar/sugerir alternativas de custo-benefício (§2) — inclusive opções mais caras quando justificadas.
 3. Nunca commitar segredos; nunca deployar fora do CI.
 4. Manter commits pequenos e convencionais; PRs com contexto suficiente para revisão.
+5. Atualizar `docs/infra.md` no mesmo PR de qualquer mudança de infra.
 
 ## 10. Decisões abertas
 
@@ -135,7 +141,7 @@ Independentemente do modelo, todo agente deve:
 - Idioma de commits e código (proposta: código em inglês, docs em pt-BR).
 - UI/visual "tipo Instagram/flashei": aguardando as referências do flashei (conta free planejada para estudar as telas).
 
-Informações pendentes do mantenedor: **ID do projeto Firebase** (imutável, define o domínio dos QRs), **2º e-mail admin**, **data do casamento** (deadline para testes em aparelhos físicos).
+Informações pendentes do mantenedor: **ID do projeto Firebase** (imutável, define o domínio `<pid>.web.app` dos links), **2º e-mail admin**, **datas dos eventos beta** (casamento: 08/01/2027).
 
 ## 11. Comandos
 
@@ -144,4 +150,4 @@ A preencher quando o scaffold existir (ex.: `pnpm install`, `pnpm lint`, `pnpm t
 ## 12. Referências
 
 - [flashei.com.br](https://flashei.com.br/) + [tutorial](https://flashei.com.br/ajuda) — referência de produto (funcionalidades e visual).
-- `wedding-photos-handoff.md` (dez/2026) — análise/planejamento inicial do mantenedor; pontos relevantes já incorporados neste arquivo.
+- `docs/wedding-photos-handoff.md` (dez/2026) — análise/planejamento inicial do mantenedor; pontos relevantes já incorporados e corrigidos neste arquivo.
