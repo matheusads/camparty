@@ -9,6 +9,7 @@ import { LiveCamera } from "../components/LiveCamera";
 import { LoginCard } from "../components/LoginCard";
 import { PhotoFeed } from "../components/PhotoFeed";
 import { PhotoGrid } from "../components/PhotoGrid";
+import { PrivacyLink } from "../components/PrivacyLink";
 import { QueueStatusWidget } from "../components/QueueStatusWidget";
 import { UploadPanel } from "../components/UploadPanel";
 import { ViewToggle } from "../components/ViewToggle";
@@ -312,6 +313,7 @@ export function EventPage() {
             <h1>{view.event.name}</h1>
           </header>
           <LoginCard subheading="Entre para ver e mandar fotos da festa." />
+          <PrivacyLink />
         </main>
       );
     case "joining":

@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { LoginCard } from "../components/LoginCard";
+import { PrivacyLink } from "../components/PrivacyLink";
 import { eventRoute } from "../events/eventEntry";
 import { parseEventSlug } from "../lib/slug";
 
@@ -122,6 +123,8 @@ export function HomePage() {
           <LoginCard subheading="Entre com Google ou só com o seu nome." />
         </>
       )}
+
+      <PrivacyLink />
     </main>
   );
 }

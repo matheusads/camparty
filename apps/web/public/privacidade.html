@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#111111" />
+    <meta
+      name="description"
+      content="Política de Privacidade do CamParty — álbum de fotos colaborativo para eventos."
+    />
+    <title>Política de Privacidade — CamParty</title>
+    <style>
+      :root {
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color: #111;
+        background: #fafafa;
+        line-height: 1.55;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+      }
+
+      .container {
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 3rem;
+      }
+
+      .brand {
+        display: inline-block;
+        margin: 0 0 1.25rem;
+        font-size: 1.1rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: #111;
+        text-decoration: none;
+      }
+
+      h1 {
+        font-size: 1.75rem;
+        line-height: 1.2;
+        margin: 0 0 0.4rem;
+      }
+
+      h2 {
+        font-size: 1.05rem;
+        margin: 1.75rem 0 0.5rem;
+      }
+
+      p,
+      li {
+        font-size: 0.95rem;
+      }
+
+      p {
+        margin: 0 0 0.75rem;
+      }
+
+      ul {
+        margin: 0 0 0.75rem;
+        padding-left: 1.25rem;
+      }
+
+      li {
+        margin-bottom: 0.35rem;
+      }
+
+      .effective {
+        color: #666;
+        font-size: 0.85rem;
+        margin: 0 0 1.5rem;
+      }
+
+      .muted {
+        color: #666;
+        font-size: 0.85rem;
+      }
+
+      a {
+        color: #111;
+      }
+
+      section {
+        border-top: 1px solid #e5e5e5;
+        padding-top: 0.5rem;
+      }
+
+      footer {
+        margin-top: 2rem;
+        padding-top: 1rem;
+        border-top: 1px solid #e5e5e5;
+        font-size: 0.9rem;
+      }
+
+      footer a {
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <a class="brand" href="/">CamParty</a>
+      <h1>Política de Privacidade — CamParty</h1>
+      <p class="effective">Vigência: 24/12/2026</p>
+
+      <p>
+        O <strong>CamParty</strong> é um álbum de fotos colaborativo para eventos (casamentos, festas e
+        comemorações): os convidados entram por um link privado, enviam fotos e navegam pelo álbum do
+        evento. Esta página explica, de forma simples, quais dados o app trata, para quê, onde ficam e
+        como pedir acesso, correção ou exclusão.
+      </p>
+
+      <section>
+        <h2>1. Quais dados são tratados</h2>
+        <ul>
+          <li>
+            <strong>Fotos e versões geradas:</strong> o arquivo original enviado por você (por exemplo,
+            JPEG, PNG, WebP ou HEIC) e as cópias geradas para exibição no álbum (miniatura 400px, versão
+            de feed/tela cheia 2048px e versão com filtro, quando escolhido).
+          </li>
+          <li>
+            <strong>Nome de exibição:</strong> o nome informado ao entrar só com o nome, ou o nome do
+            seu perfil Google se você optar por entrar com Google. Ele aparece como autoria da foto e nos
+            destaques do álbum.
+          </li>
+          <li>
+            <strong>Identidade de acesso:</strong> se você entrar com Google, são usados os dados
+            básicos da sua conta Google (nome, foto de perfil e e-mail). Se entrar só com o nome, é
+            criada uma sessão anônima do Firebase Authentication com um identificador de sessão, sem
+            e-mail.
+          </li>
+          <li>
+            <strong>Vínculo com o evento:</strong> o registro de que você entrou no evento (identificador
+            do usuário, identificador do evento — o slug do link —, nome e data de entrada, e o tipo de
+            acesso usado: Google ou anônimo).
+          </li>
+          <li>
+            <strong>Metadados técnicos do envio:</strong> identificador do autor, nome do autor,
+            identificador do evento, filtro escolhido, origem da foto (galeria ou câmera), data e hora do
+            envio, caminho do arquivo original, status de processamento, datas de processamento e
+            mensagem de erro caso o processamento falhe.
+          </li>
+          <li>
+            <strong>Metadados da imagem (EXIF):</strong> o arquivo original é guardado como foi enviado.
+            Nas versões exibidas no álbum (miniatura, feed e versão com filtro), a orientação da imagem
+            é aplicada e os metadados, incluindo localização GPS, são removidos.
+          </li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>2. Para que usamos esses dados</h2>
+        <p>
+          Usamos os dados apenas para o funcionamento do álbum do evento: exibir as fotos em tempo real
+          para os convidados que têm o link do evento, identificar a autoria de cada foto, montar os
+          destaques por fotógrafo, permitir que o organizador (administrador) do evento gerencie o
+          álbum, reprocesse fotos com falha e exporte o acervo do evento.
+        </p>
+        <p>
+          Não vendemos nem alugamos dados pessoais, e não usamos fotos ou dados do álbum para
+          publicidade ou marketing.
+        </p>
+      </section>
+
+      <section>
+        <h2>3. Onde os dados ficam e com quem são compartilhados</h2>
+        <p>
+          O CamParty roda sobre o Google Firebase / Google Cloud (Firebase Authentication, Cloud
+          Firestore, Cloud Storage e Cloud Functions), com armazenamento na região
+          <code>us-central1</code> (Estados Unidos). O Google Cloud atua como provedor de
+          infraestrutura, processando os dados em nosso nome.
+        </p>
+        <p>
+          O acesso às fotos e aos dados do evento é restrito aos membros daquele evento e ao seu
+          organizador/administrador. Como o link do evento é a credencial de entrada, qualquer pessoa
+          que receba o link e entre no álbum consegue ver as fotos do evento. Não compartilhamos dados
+          com terceiros para publicidade ou outras finalidades.
+        </p>
+      </section>
+
+      <section>
+        <h2>4. Armazenamento no seu navegador</h2>
+        <p>
+          Para funcionar, o app usa o armazenamento local do navegador: uma fila em IndexedDB para
+          guardar fotos aguardando envio (as fotos só estão seguras no servidor depois que o envio
+          termina), a sessão do Firebase Authentication e uma preferência de visualização do álbum
+          (grade ou feed). Limpar os dados do navegador apaga essa fila local, encerra a sessão
+          anônima e pode fazer você perder o acesso ao evento até entrar de novo pelo link.
+        </p>
+      </section>
+
+      <section>
+        <h2>5. Retenção e exclusão</h2>
+        <p>
+          As fotos e os dados do evento ficam armazenados para manter o álbum e a exportação do evento
+          disponíveis até que o organizador solicite a remoção ou decida encerrar o álbum. O
+          organizador/administrador do evento pode remover fotos e dados do álbum. Uma sessão anônima
+          pode não sobreviver à limpeza dos dados do navegador; nesse caso, o nome de autoria já gravado
+          nas fotos enviadas permanece no álbum.
+        </p>
+      </section>
+
+      <section>
+        <h2>6. Seus direitos (LGPD)</h2>
+        <p>
+          A Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018) garante direitos como confirmação
+          da existência de tratamento, acesso, correção, eliminação de dados desnecessários ou
+          excessivos e portabilidade, entre outros.
+        </p>
+        <p>
+          Para exercer esses direitos, <strong>fale com o organizador do evento</strong> que compartilhou
+          o link com você — é quem administra o evento, as fotos e os dados, e pode atender ao pedido
+          (acesso, correção ou exclusão) ou encaminhá-lo ao responsável pelo tratamento, se aplicável.
+          Não publicamos um e-mail de encarregado nesta página; o canal de contato é o organizador do
+          evento.
+        </p>
+      </section>
+
+      <section>
+        <h2>7. Segurança e alterações</h2>
+        <p>
+          O acesso é protegido por autenticação e regras de segurança, os arquivos originais não podem
+          ser sobrescritos nem apagados pelo app, e as versões exibidas não carregam metadados de
+          localização. Nenhum sistema é infalível, mas adotamos essas medidas técnicas para proteger os
+          dados do álbum.
+        </p>
+        <p>
+          Se esta política mudar, a nova versão será publicada nesta mesma página com a data de vigência
+          atualizada.
+        </p>
+      </section>
+
+      <footer>
+        <p><a href="/">← Voltar para a home</a></p>
+        <p class="muted">CamParty — álbum de fotos colaborativo para eventos.</p>
+      </footer>
+    </main>
+  </body>
+</html>
