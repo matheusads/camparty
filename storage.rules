@@ -1,0 +1,43 @@
+rules_version = '2';
+
+// Baseline v1 — ver AGENTS.md §4: originais são create-only (nunca overwrite/delete),
+// derived é escrito só pela Cloud Function (Admin SDK ignora rules), leitura exige membership.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    function isMember(eventId) {
+      return isSignedIn()
+        && firestore.exists(/databases/(default)/documents/events/$(eventId)/members/$(request.auth.uid));
+    }
+
+    // Originais: criados uma única vez pelo autor (membro do evento), imutáveis depois.
+    // Limite de 25 MB e image/* protege fatura e integridade (AGENTS.md §4).
+    match /originals/{eventId}/{uid}/{fileName} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow create: if isMember(eventId)
+        && request.auth.uid == uid
+        && request.resource.size < 25 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow update, delete: if false;
+    }
+
+    // Derivados (thumb/feed/filtrada): leitura para membros; escrita apenas via Function.
+    match /derived/{eventId}/{photoId}/{fileName} {
+      allow read: if isAdmin() || isMember(eventId);
+      allow write: if false;
+    }
+
+    // Qualquer outro caminho: bloqueado.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

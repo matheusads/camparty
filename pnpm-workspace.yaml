@@ -1,0 +1,9 @@
+packages:
+  - "apps/*"
+
+# Dependências cujos scripts de build são permitidos (nativas/utilidades do
+# firebase-tools e SDK). pnpm 12 usa "allowBuilds" (antes "onlyBuiltDependencies").
+allowBuilds:
+  protobufjs: true
+  re2: true
+  "@firebase/util": true

@@ -1,0 +1,24 @@
+# dependencies
+node_modules/
+
+# builds
+dist/
+*.tsbuildinfo
+
+# env — nunca commitar; .env.example é o template
+.env
+.env.*
+!.env.example
+
+# firebase (local emulator state / logs)
+.firebase/
+firebase-debug.log
+firestore-debug.log
+pubsub-debug.log
+ui-debug.log
+functions-debug.log
+storage-debug.log
+
+# misc
+.DS_Store
+coverage/

@@ -1,0 +1,63 @@
+rules_version = '2';
+
+// Baseline v1 do modelo do AGENTS.md §4 — testar no emulator antes de depender.
+// Transições de status e reprocesso são feitos apenas via Functions (Admin SDK,
+// que ignora estas rules). Admin = custom claim `admin` (ver AGENTS.md §4).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    function isMember(eventId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/events/$(eventId)/members/$(request.auth.uid));
+    }
+
+    match /events/{eventId} {
+      allow read: if isMember(eventId) || isAdmin();
+      allow create, update, delete: if isAdmin();
+
+      // Auto-entrada: o link é a credencial — o slug informado deve bater com o do evento.
+      match /members/{uid} {
+        allow read: if isSignedIn() && (request.auth.uid == uid || isMember(eventId) || isAdmin());
+        allow create: if isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.slug == get(/databases/$(database)/documents/events/$(eventId)).data.inviteSlug;
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    match /photos/{photoId} {
+      allow read: if isAdmin()
+        || (resource.data != null && isMember(resource.data.eventId));
+
+      // Upload: cria o doc antes do arquivo; status inicial fixo e autor = usuário logado.
+      allow create: if isSignedIn()
+        && isMember(request.resource.data.eventId)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'uploading'
+        && request.resource.data.authorName is string
+        && request.resource.data.createdAt == request.time;
+
+      // Trocar filtro depois: só o presetId, só pelo autor (re-render via callable).
+      allow update: if isAdmin()
+        || (isSignedIn()
+          && request.auth.uid == resource.data.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['presetId']));
+
+      allow delete: if isAdmin();
+    }
+
+    // Config operacional (ex.: lista de slugs reservados) — só admin.
+    match /config/{docId} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+  }
+}
