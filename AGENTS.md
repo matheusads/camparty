@@ -1,10 +1,10 @@
-# AGENTS.md — Click
+# AGENTS.md — Flashback
 
 Guia para agentes de IA (e humanos) trabalhando neste repositório. **Leia este arquivo antes de qualquer alteração** e mantenha-o atualizado quando decisões mudarem.
 
 ## 1. O projeto
 
-**Click** é um álbum de fotos colaborativo para eventos: convidados entram por um **link privado** gerado pelo admin (QR opcional, apenas como renderização do link para impressos), adicionam fotos, aplicam filtros e navegam pelo álbum. Referência de produto: [flashei.com.br](https://flashei.com.br/) ([tutorial](https://flashei.com.br/ajuda)), **sem** limites de convidados ou fotos por convidado.
+**Flashback** é um álbum de fotos colaborativo para eventos: convidados entram por um **link privado** gerado pelo admin (QR opcional, apenas como renderização do link para impressos), adicionam fotos, aplicam filtros e navegam pelo álbum. Referência de produto: [flashei.com.br](https://flashei.com.br/) ([tutorial](https://flashei.com.br/ajuda)), **sem** limites de convidados ou fotos por convidado.
 
 - Caso de uso real: **casamento em 08/01/2027** — prazo de ~2 semanas; eventos "beta" antes disso, testando em aparelhos reais.
 - Usuários: grupo pequeno e conhecido (~15 convidados + o casal como admin), **com ou sem conta Google**. Não é um produto de escala massiva.
@@ -159,8 +159,8 @@ Raiz (pnpm workspace — `apps/web` e `apps/functions`):
 - `pnpm typecheck` — `tsc --noEmit` em todos os packages
 - `pnpm test` — vitest
 - `pnpm build` — web (vite) + functions (tsc)
-- `pnpm --filter @click/web dev` — vite dev server
-- `pnpm emu` — build web + Firebase Emulator Suite (projeto local `demo-click`; UI em <http://localhost:4000>)
+- `pnpm --filter @flashback/web dev` — vite dev server
+- `pnpm emu` — build web + Firebase Emulator Suite (projeto local `demo-flashback`; UI em <http://localhost:4000>)
 
 Deploy sempre via CI (preview por PR / staging / produção); nunca manual.
 

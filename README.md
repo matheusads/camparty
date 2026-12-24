@@ -1,4 +1,4 @@
-# Click
+# Flashback
 
 Álbum de fotos colaborativo para eventos: convidados entram por um link privado, adicionam fotos, aplicam filtros e navegam pelo álbum. Caso de uso real: casamento em 08/01/2027, com eventos beta antes.
 
@@ -15,8 +15,8 @@ Guia completo de decisões e trabalho: [`AGENTS.md`](./AGENTS.md). Estado da inf
 
 ```bash
 pnpm install                 # deps
-pnpm --filter @click/web dev # vite dev server
-pnpm emu                     # build web + Firebase Emulator Suite (projeto demo-click)
+pnpm --filter @flashback/web dev # vite dev server
+pnpm emu                     # build web + Firebase Emulator Suite (projeto demo-flashback)
 ```
 
 Emuladores: UI em http://localhost:4000 (Auth 9099, Firestore 8080, Storage 9199, Functions 5001, Hosting 5000).

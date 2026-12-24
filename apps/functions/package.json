@@ -1,5 +1,5 @@
 {
-  "name": "@click/functions",
+  "name": "@flashback/functions",
   "private": true,
   "main": "dist/index.js",
   "engines": {

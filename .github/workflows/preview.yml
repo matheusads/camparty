@@ -24,7 +24,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm --filter @click/web build
+      - run: pnpm --filter @flashback/web build
 
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:

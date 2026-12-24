@@ -7,7 +7,7 @@
   "functions": {
     "source": "apps/functions",
     "codebase": "default",
-    "predeploy": ["pnpm --filter @click/functions build"]
+    "predeploy": ["pnpm --filter @flashback/functions build"]
   },
   "firestore": {
     "rules": "firestore.rules",

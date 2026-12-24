@@ -30,13 +30,13 @@ Como foi feito: conta de teste gratuita (plano grátis, 5 pessoas × 8 fotos), p
 | Noite   | `saturate(0.95) contrast(1.12) brightness(0.96)` | —                                                                                                    |
 | P&B     | `grayscale(1) contrast(1.25) brightness(1.03)`   | —                                                                                                    |
 
-**Lição para o Click:** o preview CSS do flashei é só uma aproximação — o render final adiciona tom/cast que o CSS dele não expressa. Nosso design deve manter **preview ≈ render** (§4): definir cada preset como um conjunto único de parâmetros mapeados 1:1 para CSS filter (cliente) e `sharp` (servidor: `modulate` + linear/contrast + tint), aceitando que presets com cast de cor usem `sepia()`/`hue-rotate()` no CSS e equivalente no sharp.
+**Lição para o Flashback:** o preview CSS do flashei é só uma aproximação — o render final adiciona tom/cast que o CSS dele não expressa. Nosso design deve manter **preview ≈ render** (§4): definir cada preset como um conjunto único de parâmetros mapeados 1:1 para CSS filter (cliente) e `sharp` (servidor: `modulate` + linear/contrast + tint), aceitando que presets com cast de cor usem `sepia()`/`hue-rotate()` no CSS e equivalente no sharp.
 
 Outras observações das fotos de teste: plano grátis entrega **900px** no lado maior (o pago seria 1600), com marca d'água; URLs servidas como `img/<eid>/<id>.p.jpg?t=<key>`; JPEG.
 
-### O que adotamos (mapeado para o Click)
+### O que adotamos (mapeado para o Flashback)
 
-| Flashei                                                     | No Click                                              |
+| Flashei                                                     | No Flashback                                          |
 | ----------------------------------------------------------- | ----------------------------------------------------- |
 | Nome do fotógrafo no álbum                                  | `authorName` gravado no doc da foto (§4)              |
 | Link como credencial (painel/câmera/álbum com chave na URL) | slug + sufixo aleatório (§4) — mesma filosofia        |

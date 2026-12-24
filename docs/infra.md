@@ -45,4 +45,5 @@ Os workflows (`ci.yml`, `preview.yml`, `deploy-staging.yml`, `deploy-production.
 ## Changelog
 
 - **2026-12-24** — Documento criado. Nada provisionado; decisões de stack/arquitetura registradas no `AGENTS.md` (região us-central1, Blaze, link como credencial de acesso, login Google + anônimo).
-- **2026-12-24** — Scaffold do repo: monorepo pnpm (`apps/web`, `apps/functions`), Biome, husky + lint-staged + commitlint, Vitest, configs Firebase (rules/índices/emulators com projeto local `demo-click`) e workflows de CI/preview/staging/produção (inertes até as vars/secrets acima). Deps com build script aprovadas em `pnpm-workspace.yaml` (`allowBuilds`).
+- **2026-12-24** — Scaffold do repo: monorepo pnpm (`apps/web`, `apps/functions`), Biome, husky + lint-staged + commitlint, Vitest, configs Firebase (rules/índices/emulators com projeto local `demo-flashback`) e workflows de CI/preview/staging/produção (inertes até as vars/secrets acima). Deps com build script aprovadas em `pnpm-workspace.yaml` (`allowBuilds`).
+- **2026-12-24** — Nome decidido: **`flashback`** (domínio `flashback.web.app`; staging `flashback-staging`). Repo GitHub renomeado `click` → `flashback` (packages `@flashback/web` e `@flashback/functions`). Projetos Firebase **ainda não criados** — pendente `firebase login` do mantenedor (CLI sem auth) e upgrade Blaze (cartão, console).
