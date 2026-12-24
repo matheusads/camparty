@@ -35,6 +35,6 @@ jobs:
       - run: pnpm build
 
       - run: >
-          pnpm exec firebase deploy
+          pnpm exec firebase deploy --force
           --project ${{ vars.FIREBASE_STAGING_PROJECT_ID }}
           --only hosting,functions,firestore:rules,firestore:indexes,storage
