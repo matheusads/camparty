@@ -11,9 +11,13 @@ const RENDER_TIMEOUT_SECONDS = 60;
 
 /**
  * Guarda de memória: 80 MP ≈ 320 MB de RGBA crus — cabe nos 2 GiB da Function
- * com folga para o pipeline. iPhone atual entrega no máximo 48 MP.
+ * com folga para o pipeline. iPhone atual entrega no máximo 48 MP. No HEIC o
+ * cap é checado ANTES de decodificar (dims declaradas no header) — um
+ * "decode bomb" (dimensões gigantes declaradas para estourar a memória na
+ * alocação width×height×4) falha como erro comum, vira `failed` e não derruba
+ * a Function.
  */
-const MAX_PIXELS = 80_000_000;
+export const MAX_PIXELS = 80_000_000;
 
 const HEIC_EXTENSIONS = new Set(["heic", "heif"]);
 const HEIC_CONTENT_TYPES = new Set([
@@ -53,15 +57,30 @@ export interface DecodedSource {
  *
  * Import lazy: só carrega o WASM (~10 MB) quando a foto é HEIC — ping e a
  * scheduled não pagam esse custo no cold start.
+ *
+ * Anti decode-bomb (review E5): o modo `all` do heic-decode expõe as
+ * dimensões do image handle — lidas do header (ispe), SEM decodificar —
+ * antes de alocar os pixels (a alocação width×height×4 acontece dentro de
+ * decode(), ver lib.js do heic-decode). O cap MAX_PIXELS é checado aí:
+ * HEIC com dimensões declaradas gigantes é recusado sem alocar nada.
  */
 async function decodeHeic(input: Buffer): Promise<DecodedSource> {
   const { default: heicDecode } = await import("heic-decode");
-  const { width, height, data } = await heicDecode({ buffer: input });
-  if (width * height > MAX_PIXELS) {
-    throw new Error(`HEIC grande demais para processar: ${width}x${height} px`);
+  const images = await heicDecode.all({ buffer: input });
+  try {
+    const [main] = images;
+    if (!main) {
+      throw new Error("HEIF image not found");
+    }
+    if (main.width * main.height > MAX_PIXELS) {
+      throw new Error(`HEIC grande demais para processar: ${main.width}x${main.height} px`);
+    }
+    const { width, height, data } = await main.decode();
+    // `data` é uma view sobre a memória do WASM — copiar para um Buffer próprio.
+    return { data: Buffer.from(data), raw: { width, height, channels: 4 } };
+  } finally {
+    images.dispose(); // libera os image handles do WASM, mesmo em erro
   }
-  // `data` é uma view sobre a memória do WASM — copiar para um Buffer próprio.
-  return { data: Buffer.from(data), raw: { width, height, channels: 4 } };
 }
 
 /**
