@@ -10,10 +10,10 @@
 
 ## Projetos Firebase
 
-| Projeto  | ID                                                              | Plano | Região      | Função                        | Status        |
-| -------- | --------------------------------------------------------------- | ----- | ----------- | ----------------------------- | ------------- |
-| produção | a definir — define o domínio `<pid>.web.app` impresso nos links | Blaze | us-central1 | app do casamento (08/01/2027) | ❌ não criado |
-| staging  | a definir (ex.: `click-staging`)                                | Blaze | us-central1 | testes + eventos beta         | ❌ não criado |
+| Projeto  | ID                                        | Plano | Região      | Função                        | Status        |
+| -------- | ----------------------------------------- | ----- | ----------- | ----------------------------- | ------------- |
+| produção | `flashback` (domínio `flashback.web.app`) | Blaze | us-central1 | app do casamento (08/01/2027) | ❌ não criado |
+| staging  | `flashback-staging`                       | Blaze | us-central1 | testes + eventos beta         | ❌ não criado |
 
 ## Checklist de bootstrap (executar por projeto)
 
