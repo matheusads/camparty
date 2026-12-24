@@ -147,7 +147,7 @@ Independentemente do modelo, todo agente deve:
 - Idioma de commits e código (proposta: código em inglês, docs em pt-BR).
 - UI/visual: layout do evento **decidido** — padrão perfil do Instagram com destaques por fotógrafo (§4); detalhes visuais finais a definir ao construir as telas.
 
-Informações pendentes do mantenedor: **2º e-mail admin**, **datas dos eventos beta** (casamento: 08/01/2027). Nome/ID do projeto: **decidido — `flashback`** (domínio `flashback.web.app`).
+Informações pendentes do mantenedor: **datas dos eventos beta** (casamento: 08/01/2027). E-mails admin: **recebidos** — guardados em `.local/` (nunca no repo público); entram como env `ADMIN_EMAILS` no deploy das Functions.
 
 ## 11. Comandos
 
