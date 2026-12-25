@@ -71,6 +71,7 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 
 ## E8 — Hardening pro primeiro beta
 
+- **Backup diário dos originais (E8b): entregue em staging** — scheduled function `syncOriginalsBackup` (diária 03:00 BRT, 540s/512MiB) sincroniza incremental/idempotente `originals/` do bucket principal para `camparty-staging-originals-backup` (versioning ativo no bucket de backup e no bucket principal; uniform access no backup; IAM do SA de runtime). Produção (bucket `camparty-originals-backup`) pendente.
 - Página de privacidade estática → OAuth consent em **produção** (sai do Testing).
 - Teste em aparelhos reais (um iPhone e um Samsung, como você pediu): login, câmera, HEIC, rede ruim, perda de sessão anônima.
 - Fixes do que o beta revelar.

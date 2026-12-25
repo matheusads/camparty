@@ -2,7 +2,7 @@
 
 > **Regra para agentes:** qualquer mudança de infra (console, CLI ou CI) DEVE ser refletida neste arquivo no mesmo PR. Não usamos IaC por enquanto — este documento é a fonte da verdade do que existe e do que foi feito manualmente. O que é config versionada no repo (`firebase.json`, `firestore.rules`, `storage.rules`, `firestore.indexes.json`, código das functions) é deployado via CI e não precisa ser listado aqui além do que ajudar a orientar.
 
-Última atualização: 2026-12-24
+Última atualização: 2026-12-25
 
 ## Status geral
 
@@ -22,10 +22,10 @@
 3. Firestore (us-central1), Cloud Storage default (us-central1), Hosting.
 4. Auth: habilitar **Google + Anonymous**; consent screen em produção + privacy policy no Hosting; `authDomain` = `<pid>.web.app`. **Após habilitar o Google: adicionar a redirect URI no OAuth client** (console GCP, APIs & Services, Credentials, "Web client (auto created)", Authorized redirect URIs): `https://<pid>.web.app/__/auth/handler` — o client auto-provisionado só autoriza o `firebaseapp.com`, e nosso authDomain é o `.web.app` (§4); sem isso, login Google falha com `400: redirect_uri_mismatch`.
 5. **Conceder a conexão cross-service Storage x Firestore**: `roles/firebaserules.firestoreServiceAgent` para `service-<número>@gcp-sa-firebasestorage.iam.gserviceaccount.com` (as storage rules usam `firestore.exists()`; o primeiro deploy interativo pergunta — nosso CI é não-interativo; sem isso todo upload de cliente é negado).
-6. Storage: confirmar soft delete (default) e ativar object versioning.
+6. Storage: confirmar soft delete (default 7 dias) e ativar object versioning.
 7. Functions: região us-central1 em `firebase.json`; env `ADMIN_EMAILS` via secret do CI (workflow escreve `.env.<projectId>` no deploy).
 8. CI: service account de deploy + secrets no GitHub; **variables de build `STAGING_/PROD_VITE_FIREBASE_*`** (o `pnpm build` do CI precisa delas — sem isso o app deployado nasce com `apiKey: void 0` e tela branca).
-9. Segundo bucket (backup) + scheduled function de sync diário.
+9. Segundo bucket (backup) + scheduled function de sync diário — **feito no staging (ver "Backup diário dos originais (E8b)").**
 
 ## Manual vs. versionado
 
@@ -45,8 +45,53 @@
 
 **Pendente de criação (24/12/2026):** secret `ADMIN_EMAILS` (CSV de e-mails que recebem o custom claim `admin` nas functions). Os workflows de staging/produção já escrevem `apps/functions/.env.camparty-staging` / `.env.camparty` a partir dele antes do `firebase deploy`; valor vazio ou ausente = nenhum admin. Repo-level vale para os dois ambientes — para listas diferentes, crie secrets com o mesmo nome nos environments `staging` e `production`.
 
+## Backup diário dos originais (E8b)
+
+Garantia "nenhuma foto pode ser perdida": originais em `originals/` do bucket default (`<projectId>.firebasestorage.app`) nunca podem depender só do bucket principal. A function `syncOriginalsBackup` (v2, `onSchedule`, diária às 03:00 `America/Sao_Paulo`, timeout 540s / 512MiB) lista tudo sob `originals/` no bucket origem (paginação manual, >1000 objetos) e copia server-side (`file.copy`) o que **falta** no bucket destino — incremental e idempotente (objetos já existentes são pulados); só `originals/`, nunca `derived/` (reconstruível). Falha de cópia de um objeto não derruba os demais: é contabilizada, o resumo é logado/gravado e a invocação lança erro agregado ao final. Resumo também em `config/backup` (doc `config/backup`, admin-only nas rules; escrita best-effort).
+
+Buckets (staging — já provisionados; produção no mesmo padrão, com bucket `gs://camparty-originals-backup`):
+
+| Bucket    | Nome                                        | Observações                                                       |
+| --------- | ------------------------------------------- | ----------------------------------------------------------------- |
+| principal | `gs://camparty-staging.firebasestorage.app` | default do projeto; soft delete 7 dias; versioning ativo          |
+| backup    | `gs://camparty-staging-originals-backup`    | uniform bucket-level access; versioning ativo; soft delete 7 dias |
+
+IAM do SA de runtime das functions (`451191418477-compute@developer.gserviceaccount.com`):
+
+- bucket principal: `roles/storage.objectViewer` (listar/ler objetos);
+- bucket de backup: `roles/storage.objectAdmin` (copiar/criar objetos).
+
+Estado (verificado via `gcloud storage buckets describe` / `get-iam-policy`):
+
+- Bucket de backup `gs://camparty-staging-originals-backup`: já existia (criado em 2026-12-24T23:54:30Z), `location_type: region` (us-central1), `uniform_bucket_level_access: true`, `versioning_enabled: true`, soft delete 7 dias. O binding `roles/storage.objectAdmin` para o SA de runtime (`451191418477-compute@developer.gserviceaccount.com`) já existia.
+- Bucket principal `gs://camparty-staging.firebasestorage.app`: versioning ativo, soft delete 7 dias.
+- SA de runtime (`451191418477-compute@developer.gserviceaccount.com`): `roles/storage.objectViewer` no bucket principal (binding adicionado por esta entrega).
+
+Comandos executados (staging):
+
+```sh
+# idempotente — versioning já estava ativo no bucket principal
+gcloud storage buckets update gs://camparty-staging.firebasestorage.app --versioning
+
+# idempotente — versioning já estava ativo no bucket de backup
+gcloud storage buckets update gs://camparty-staging-originals-backup --versioning
+
+# binding novo: SA de runtime lê o bucket principal
+gcloud storage buckets add-iam-policy-binding gs://camparty-staging.firebasestorage.app --member=serviceAccount:451191418477-compute@developer.gserviceaccount.com --role=roles/storage.objectViewer --project=camparty-staging
+```
+
+Resolução dos buckets no código (`apps/functions/src/backup.ts`): origem = `storageBucket` do `firebaseConfig()` ou `<projectId>.firebasestorage.app`; destino = env `ORIGINALS_BACKUP_BUCKET` ou default `<projectId>-originals-backup` (staging `camparty-staging-originals-backup`, produção `camparty-originals-backup`).
+
+Produção (quando o projeto for para o ar) — mesmo padrão, com bucket `gs://camparty-originals-backup` e SA de runtime `624720047266-compute@developer.gserviceaccount.com`:
+
+1. versioning no bucket principal: `gcloud storage buckets update gs://camparty.firebasestorage.app --versioning`;
+2. criar/atualizar o bucket de backup: `gcloud storage buckets create gs://camparty-originals-backup --location=us-central1 --uniform-bucket-level-access && gcloud storage buckets update gs://camparty-originals-backup --versioning`;
+3. IAM: `roles/storage.objectViewer` no bucket principal e `roles/storage.objectAdmin` no bucket de backup para o SA de runtime;
+4. a function `syncOriginalsBackup` é código versionado no repo e entra via deploy do CI (merge em `develop` → staging; tag `v*` → produção) — nenhuma ação manual.
+
 ## Changelog
 
+- **2026-12-25** — **E8b (backup diário dos originais) no staging.** Bucket de backup `gs://camparty-staging-originals-backup` (us-central1, uniform bucket-level access, versioning e soft delete 7 dias — já existia de um worker anterior; foi verificado) e versioning/soft delete no bucket principal (`camparty-staging.firebasestorage.app`). IAM do SA de runtime (`451191418477-compute@developer.gserviceaccount.com`): `roles/storage.objectViewer` no bucket principal (binding adicionado por esta entrega) e `roles/storage.objectAdmin` no bucket de backup (já presente). Caminho do código versionado no repo: `apps/functions/src/backup.ts` + wrapper `syncOriginalsBackup` (`onSchedule`, diária 03:00 BRT, 540s/512MiB) em `apps/functions/src/index.ts`; resumo em `config/backup`. Produção (bucket `camparty-originals-backup`, SA `624720047266-compute@developer.gserviceaccount.com`) documentada como checklist no novo seção "Backup diário dos originais (E8b)" — function entra via CI.
 - **2026-12-24** — Documento criado. Nada provisionado; decisões de stack/arquitetura registradas no `AGENTS.md` (região us-central1, Blaze, link como credencial de acesso, login Google + anônimo).
 - **2026-12-24** — Scaffold do repo: monorepo pnpm (`apps/web`, `apps/functions`), Biome, husky + lint-staged + commitlint, Vitest, configs Firebase (rules/índices/emulators com projeto local `demo-flashback`) e workflows de CI/preview/staging/produção (inertes até as vars/secrets acima). Deps com build script aprovadas em `pnpm-workspace.yaml` (`allowBuilds`).
 - **2026-12-24** — Nome decidido: **`flashback`** (domínio `flashback.web.app`; staging `flashback-staging`). Repo GitHub renomeado `click` → `flashback` (packages `@flashback/web` e `@flashback/functions`). Projetos Firebase **ainda não criados** — pendente `firebase login` do mantenedor (CLI sem auth) e upgrade Blaze (cartão, console).
