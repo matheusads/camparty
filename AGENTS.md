@@ -22,6 +22,7 @@ Guia para agentes de IA (e humanos) trabalhando neste repositório. **Leia este 
 4. **Simples > over-engineering.** Poucos usuários, prazo real (o casamento). Escala de dezenas de usuários, não de milhões.
 5. **Boas práticas de dev:** gitflow, conventional commits, ambientes de staging e produção, code review (por agentes e/ou humanos).
 6. **Checagem estática é barata; verificação manual é cara.** Tudo que puder ser checado estaticamente (lint, typecheck, testes unitários) deve existir como ferramenta determinística: os tokens dos agentes **criam** esses recursos, e nunca "computam" manualmente o que eles verificam. Rodar o determinístico é sempre o primeiro passo antes de gastar tokens de agente ou de modelo.
+7. **Nada é apagado sem pedido explícito do mantenedor (v1, 25/12/2026):** nenhuma ação destrutiva — apagar fotos/originais/derivados do Storage, docs de evento/foto/membro, zerar contadores, remover eventos ou buckets — em **staging OU produção**, salvo pedido explícito e inequívoco do mantenedor na conversa. O staging deixou de ser descartável: é ambiente de demonstração vivo (`festa-beta-x7k2` tem fotos reais e **nunca** é limpo). Workers de teste criam **evento próprio** (ex.: `testes-e2e-*`) e apagam apenas o que eles mesmos criaram.
 
 ## 3. Stack (decisões atuais)
 
