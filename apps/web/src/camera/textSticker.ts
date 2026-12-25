@@ -55,6 +55,10 @@ export function stickerLayout(args: {
   canvasHeight: number;
   sizePercent: number;
   measuredWidth: number;
+  /** Centro do sticker como fração da largura (0–1); ausente = centrado. */
+  centerXFraction?: number;
+  /** Centro do sticker como fração da altura; ausente = ancorado na base (6%). */
+  centerYFraction?: number;
 }): StickerLayout {
   const { canvasWidth, canvasHeight, sizePercent, measuredWidth } = args;
   const baseFontPx = (canvasWidth * sizePercent) / 100;
@@ -66,15 +70,24 @@ export function stickerLayout(args: {
   const paddingY = fontPx * 0.45;
   const boxWidth = textWidth + paddingX * 2;
   const boxHeight = fontPx + paddingY * 2;
-  const boxX = (canvasWidth - boxWidth) / 2;
-  const boxY = canvasHeight - boxHeight - canvasHeight * 0.06;
+  const clamp = (value: number, min: number, max: number) =>
+    Math.min(Math.max(value, min), Math.max(min, max));
+  const centerX =
+    args.centerXFraction == null
+      ? canvasWidth / 2
+      : clamp(args.centerXFraction, 0, 1) * canvasWidth;
+  const boxX = clamp(centerX - boxWidth / 2, 0, canvasWidth - boxWidth);
+  const boxY =
+    args.centerYFraction == null
+      ? canvasHeight - boxHeight - canvasHeight * 0.06
+      : clamp(args.centerYFraction * canvasHeight - boxHeight / 2, 0, canvasHeight - boxHeight);
   return {
     fontPx,
     boxX,
     boxY,
     boxWidth,
     boxHeight,
-    textX: canvasWidth / 2,
+    textX: boxX + boxWidth / 2,
     textY: boxY + boxHeight / 2,
   };
 }
@@ -82,7 +95,13 @@ export function stickerLayout(args: {
 /** Desenha o sticker (borda + texto) sobre o contexto já com o frame. */
 export function drawTextSticker(
   context: CanvasRenderingContext2D,
-  args: { text: string; color: string; sizePercent: number },
+  args: {
+    text: string;
+    color: string;
+    sizePercent: number;
+    centerXFraction?: number;
+    centerYFraction?: number;
+  },
 ): boolean {
   const text = normalizeStickerText(args.text);
   if (text.length === 0) {
@@ -98,6 +117,8 @@ export function drawTextSticker(
     canvasHeight: canvas.height,
     sizePercent: args.sizePercent,
     measuredWidth,
+    centerXFraction: args.centerXFraction,
+    centerYFraction: args.centerYFraction,
   });
   context.font = `700 ${layout.fontPx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
   context.textAlign = "center";

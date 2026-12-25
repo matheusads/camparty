@@ -58,6 +58,41 @@ describe("stickerLayout — geometria no canvas", () => {
     });
     expect(layout.fontPx).toBe(40);
   });
+
+  it("centro customizado (arraste) posiciona a caixa e respeita as bordas", () => {
+    const meio = stickerLayout({
+      canvasWidth: 1000,
+      canvasHeight: 2000,
+      sizePercent: 5,
+      measuredWidth: 300,
+      centerXFraction: 0.25,
+      centerYFraction: 0.25,
+    });
+    expect(meio.textX).toBe(250);
+    expect(meio.textY).toBe(500);
+
+    const canto = stickerLayout({
+      canvasWidth: 1000,
+      canvasHeight: 2000,
+      sizePercent: 5,
+      measuredWidth: 300,
+      centerXFraction: 0,
+      centerYFraction: 0,
+    });
+    expect(canto.boxX).toBeGreaterThanOrEqual(0);
+    expect(canto.boxY).toBeGreaterThanOrEqual(0);
+
+    const oposto = stickerLayout({
+      canvasWidth: 1000,
+      canvasHeight: 2000,
+      sizePercent: 5,
+      measuredWidth: 300,
+      centerXFraction: 1,
+      centerYFraction: 1,
+    });
+    expect(oposto.boxX + oposto.boxWidth).toBeLessThanOrEqual(1000);
+    expect(oposto.boxY + oposto.boxHeight).toBeLessThanOrEqual(2000);
+  });
 });
 
 describe("drawTextSticker — desenho no canvas (ctx fake)", () => {

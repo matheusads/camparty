@@ -46,6 +46,10 @@ export interface CaptureStickerOptions {
   color?: string;
   /** Tamanho como % da largura da imagem. */
   sizePercent?: number;
+  /** Centro do sticker como fração da largura (0–1); ausente = centrado. */
+  centerXFraction?: number;
+  /** Centro do sticker como fração da altura; ausente = base a 6%. */
+  centerYFraction?: number;
 }
 
 export interface LiveCamera {
@@ -168,6 +172,8 @@ export function useLiveCamera(): LiveCamera {
         text: sticker.text,
         color: sticker.color ?? "#ffffff",
         sizePercent: sticker.sizePercent ?? 5.5,
+        centerXFraction: sticker.centerXFraction,
+        centerYFraction: sticker.centerYFraction,
       });
     }
     const blob = await new Promise<Blob | null>((resolve) =>

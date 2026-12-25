@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_STICKER_COLOR,
   MAX_STICKER_TEXT_LENGTH,
@@ -47,6 +47,8 @@ export function LiveCamera({
   const [stickerText, setStickerText] = useState("");
   const [stickerColor, setStickerColor] = useState<string>(DEFAULT_STICKER_COLOR);
   const [stickerSize, setStickerSize] = useState(STICKER_SIZE_DEFAULT_PERCENT);
+  const [stickerPos, setStickerPos] = useState<{ x: number; y: number } | null>(null);
+  const draggingSticker = useRef(false);
   const normalizedStickerText = normalizeStickerText(stickerText);
 
   // Montar o painel É a intenção de ligar (botão "Tirar foto"); o unmount
@@ -75,10 +77,48 @@ export function LiveCamera({
       text: normalizedStickerText,
       color: stickerColor,
       sizePercent: stickerSize,
+      centerXFraction: stickerPos?.x,
+      centerYFraction: stickerPos?.y,
     });
     if (file) {
       onCapture(file);
     }
+  };
+
+  // Arraste do sticker sobre o vídeo → frações do frame (mesma geometria
+  // do canvas na captura). O dedo fica sobre o sticker durante o arraste,
+  // como nos stories.
+  const onStickerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // captura indisponível — move/up no próprio elemento ainda chegam
+    }
+    draggingSticker.current = true;
+  };
+
+  const onStickerPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!draggingSticker.current) {
+      return;
+    }
+    const frame = event.currentTarget.parentElement;
+    if (frame === null) {
+      return;
+    }
+    const rect = frame.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      return;
+    }
+    const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+    setStickerPos({
+      x: clamp01((event.clientX - rect.left) / rect.width),
+      y: clamp01((event.clientY - rect.top) / rect.height),
+    });
+  };
+
+  const endStickerDrag = () => {
+    draggingSticker.current = false;
   };
 
   return (
@@ -144,12 +184,24 @@ export function LiveCamera({
             {normalizedStickerText && (
               <div
                 className="camera-text-sticker"
-                aria-hidden="true"
+                title="Arraste para mover o texto"
                 style={{
                   color: stickerColor,
                   borderColor: stickerColor,
                   fontSize: `${stickerSize}cqw`,
+                  ...(stickerPos !== null
+                    ? {
+                        left: `${stickerPos.x * 100}%`,
+                        top: `${stickerPos.y * 100}%`,
+                        bottom: "auto",
+                        transform: "translate(-50%, -50%)",
+                      }
+                    : {}),
                 }}
+                onPointerDown={onStickerPointerDown}
+                onPointerMove={onStickerPointerMove}
+                onPointerUp={endStickerDrag}
+                onPointerCancel={endStickerDrag}
               >
                 {normalizedStickerText}
               </div>
@@ -218,6 +270,15 @@ export function LiveCamera({
                 />
               ))}
             </div>
+            {stickerPos !== null && (
+              <button
+                type="button"
+                className="camera-text-reset"
+                onClick={() => setStickerPos(null)}
+              >
+                Recentralizar texto
+              </button>
+            )}
           </div>
         )}
 
