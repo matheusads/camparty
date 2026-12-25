@@ -1543,6 +1543,9 @@ form button[type="submit"] {
   font-family: var(--font-display);
   letter-spacing: 0.02em;
   font-size: 0.9rem;
+  /* A marca é "CamParty" (P maiúsculo) — nunca uppercase (AGENTS.md §3);
+     o uppercase da tira fica só pro rótulo do filme/preset. */
+  text-transform: none;
 }
 
 .camera-frame {
