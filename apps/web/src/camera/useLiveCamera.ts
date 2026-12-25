@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { drawTextSticker } from "./textSticker";
 
 /**
  * Câmera ao vivo (AGENTS.md §4, "Fontes de foto") — `getUserMedia` com a
@@ -38,6 +39,15 @@ function friendlyError(err: unknown): string {
   }
 }
 
+export interface CaptureStickerOptions {
+  /** Texto livre do sticker (vazio = sem sticker). */
+  text?: string;
+  /** Cor (hex) do texto/borda. */
+  color?: string;
+  /** Tamanho como % da largura da imagem. */
+  sizePercent?: number;
+}
+
 export interface LiveCamera {
   status: CameraStatus;
   error: string | null;
@@ -47,7 +57,7 @@ export interface LiveCamera {
   stop: () => void;
   flip: () => void;
   /** Frame atual → File JPEG (sem filtro — original p/ a fila). */
-  capture: () => Promise<File | null>;
+  capture: (sticker?: CaptureStickerOptions) => Promise<File | null>;
 }
 
 export function useLiveCamera(): LiveCamera {
@@ -135,7 +145,7 @@ export function useLiveCamera(): LiveCamera {
     setFacing((current) => (current === "environment" ? "user" : "environment"));
   }, []);
 
-  const capture = useCallback(async (): Promise<File | null> => {
+  const capture = useCallback(async (sticker?: CaptureStickerOptions): Promise<File | null> => {
     const video = videoRef.current;
     if (video === null || video.videoWidth === 0 || video.videoHeight === 0) {
       return null;
@@ -150,6 +160,16 @@ export function useLiveCamera(): LiveCamera {
       return null;
     }
     context.drawImage(video, 0, 0);
+    // Texto livre (efeito tipo sticker): desenhado no canvas da captura —
+    // vira parte da cena e o preset do servidor tinge junto. Custo de
+    // cliente ~zero (um fillText); sem tocar no contrato da foto.
+    if (sticker?.text) {
+      drawTextSticker(context, {
+        text: sticker.text,
+        color: sticker.color ?? "#ffffff",
+        sizePercent: sticker.sizePercent ?? 5.5,
+      });
+    }
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, "image/jpeg", 0.92),
     );

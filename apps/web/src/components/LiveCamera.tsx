@@ -1,4 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import {
+  DEFAULT_STICKER_COLOR,
+  MAX_STICKER_TEXT_LENGTH,
+  normalizeStickerText,
+  STICKER_SIZE_DEFAULT_PERCENT,
+  STICKER_SIZE_MAX_PERCENT,
+  STICKER_SIZE_MIN_PERCENT,
+  TEXT_STICKER_COLORS,
+} from "../camera/textSticker";
 import { useLiveCamera } from "../camera/useLiveCamera";
 import { PRESETS, type PresetId, presetCss } from "../presets";
 import { BrandMark } from "./BrandMark";
@@ -31,6 +40,15 @@ export function LiveCamera({
   const { start } = camera;
   const activePreset = PRESETS[presetId];
 
+  // Efeito de texto livre (tipo sticker de localização do Instagram):
+  // preview CSS sobre o vídeo + desenho no canvas da captura — custo de
+  // cliente ~zero, sem tocar no contrato da foto/servidor.
+  const [stickerOpen, setStickerOpen] = useState(false);
+  const [stickerText, setStickerText] = useState("");
+  const [stickerColor, setStickerColor] = useState<string>(DEFAULT_STICKER_COLOR);
+  const [stickerSize, setStickerSize] = useState(STICKER_SIZE_DEFAULT_PERCENT);
+  const normalizedStickerText = normalizeStickerText(stickerText);
+
   // Montar o painel É a intenção de ligar (botão "Tirar foto"); o unmount
   // desliga o stream (cleanup do hook).
   useEffect(() => {
@@ -53,7 +71,11 @@ export function LiveCamera({
   };
 
   const shoot = async () => {
-    const file = await camera.capture();
+    const file = await camera.capture({
+      text: normalizedStickerText,
+      color: stickerColor,
+      sizePercent: stickerSize,
+    });
     if (file) {
       onCapture(file);
     }
@@ -75,15 +97,27 @@ export function LiveCamera({
               {authorName && <p className="camera-author-tag">Fotografando como {authorName}</p>}
             </div>
           </div>
-          <button
-            type="button"
-            className="camera-side-icon"
-            onClick={close}
-            aria-label="Fechar câmera"
-            style={{ width: 44, height: 44 }}
-          >
-            <CloseIcon size={20} />
-          </button>
+          <div className="camera-topbar-actions">
+            <button
+              type="button"
+              className="camera-side-icon camera-text-toggle"
+              onClick={() => setStickerOpen((open) => !open)}
+              aria-expanded={stickerOpen}
+              aria-label="Texto na foto"
+              style={{ width: 44, height: 44 }}
+            >
+              Aa
+            </button>
+            <button
+              type="button"
+              className="camera-side-icon"
+              onClick={close}
+              aria-label="Fechar câmera"
+              style={{ width: 44, height: 44 }}
+            >
+              <CloseIcon size={20} />
+            </button>
+          </div>
         </header>
 
         <div className="camera-body-frame">
@@ -106,6 +140,20 @@ export function LiveCamera({
             <div className="camera-reticle" aria-hidden="true">
               <div className="camera-reticle-bottom" />
             </div>
+
+            {normalizedStickerText && (
+              <div
+                className="camera-text-sticker"
+                aria-hidden="true"
+                style={{
+                  color: stickerColor,
+                  borderColor: stickerColor,
+                  fontSize: `${stickerSize}cqw`,
+                }}
+              >
+                {normalizedStickerText}
+              </div>
+            )}
 
             <span className="camera-active-pill" aria-hidden="true">
               <span className="camera-rec-dot" />
@@ -130,6 +178,48 @@ export function LiveCamera({
         </div>
 
         <PresetPicker value={presetId} onChange={onPresetChange} variant="dark" />
+
+        {stickerOpen && (
+          <div className="camera-text-panel">
+            <label htmlFor="camera-sticker-text">
+              Texto na foto
+              <input
+                id="camera-sticker-text"
+                type="text"
+                value={stickerText}
+                maxLength={MAX_STICKER_TEXT_LENGTH}
+                placeholder="Ex.: Campinas, 08/01/2027"
+                autoComplete="off"
+                onChange={(event) => setStickerText(event.target.value)}
+              />
+            </label>
+            <label htmlFor="camera-sticker-size">
+              Tamanho
+              <input
+                id="camera-sticker-size"
+                type="range"
+                min={STICKER_SIZE_MIN_PERCENT}
+                max={STICKER_SIZE_MAX_PERCENT}
+                step={0.5}
+                value={stickerSize}
+                onChange={(event) => setStickerSize(Number(event.target.value))}
+              />
+            </label>
+            <div className="camera-text-colors">
+              {TEXT_STICKER_COLORS.map((color) => (
+                <button
+                  key={color.id}
+                  type="button"
+                  aria-pressed={stickerColor === color.value}
+                  aria-label={color.label}
+                  className={`camera-text-swatch${stickerColor === color.value ? " is-selected" : ""}`}
+                  style={{ background: color.value }}
+                  onClick={() => setStickerColor(color.value)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="camera-controls">
           <button

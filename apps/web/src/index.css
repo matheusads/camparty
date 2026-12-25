@@ -1691,6 +1691,9 @@ form button[type="submit"] {
   min-height: 220px;
   background: #000000;
   overflow: hidden;
+  /* Unidade cqw do sticker de texto acompanha a largura do frame —
+     mesma proporção (% da largura) usada no desenho do canvas. */
+  container-type: inline-size;
 }
 
 .camera-video {
@@ -1886,6 +1889,94 @@ form button[type="submit"] {
   opacity: 0.4;
   cursor: default;
   box-shadow: none;
+}
+
+/* Texto livre na foto (sticker): botão Aa, painel e preview sobre o vídeo */
+
+.camera-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.camera-text-toggle {
+  font-weight: 800;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.camera-text-sticker {
+  position: absolute;
+  left: 50%;
+  bottom: 6%;
+  transform: translateX(-50%);
+  max-width: 88%;
+  padding: 0.35em 0.7em;
+  border: 2px solid currentColor;
+  border-radius: 0.35em;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.camera-text-panel {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.camera-text-panel label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-on-night);
+}
+
+.camera-text-panel input[type="text"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.camera-text-panel input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent-orange);
+}
+
+.camera-text-colors {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.camera-text-swatch {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+}
+
+.camera-text-swatch.is-selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--accent-orange);
 }
 
 /* ============================================================
