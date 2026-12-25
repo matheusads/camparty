@@ -1,24 +1,17 @@
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
-import {
-  POLAROID_CENTER_PAN,
-  type PolaroidPan,
-  polaroidPanFromDrag,
-  polaroidVisibleFraction,
-} from "../camera/polaroid";
+import { POLAROID_CENTER_PAN, type PolaroidPan } from "../camera/polaroid";
 import {
   DEFAULT_STICKER_COLOR,
-  MAX_STICKER_TEXT_LENGTH,
   normalizeStickerText,
   STICKER_SIZE_DEFAULT_PERCENT,
-  STICKER_SIZE_MAX_PERCENT,
-  STICKER_SIZE_MIN_PERCENT,
-  TEXT_STICKER_COLORS,
 } from "../camera/textSticker";
 import { useLiveCamera } from "../camera/useLiveCamera";
 import { PRESETS, type PresetId, presetCss } from "../presets";
 import { BrandMark } from "./BrandMark";
 import { CloseIcon, FlipCameraIcon, GridIcon } from "./Icons";
+import { PolaroidFrame } from "./PolaroidFrame";
 import { PresetPicker } from "./PresetPicker";
+import { TextStickerControls } from "./TextStickerControls";
 
 /**
  * Câmera ao vivo imersiva fullscreen (E6, §4 "Fontes de foto"):
@@ -63,13 +56,6 @@ export function LiveCamera({
   const [polaroidPan, setPolaroidPan] = useState<PolaroidPan>(POLAROID_CENTER_PAN);
   const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
   const polaroidVideoRef = useRef<HTMLVideoElement | null>(null);
-  const polaroidWindowRef = useRef<HTMLDivElement | null>(null);
-  const polaroidDrag = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    startPan: PolaroidPan;
-  } | null>(null);
 
   // O <video> da moldura espelha o mesmo stream do visor principal.
   const cameraStream = camera.stream;
@@ -129,56 +115,6 @@ export function LiveCamera({
       }
       return !on;
     });
-  };
-
-  // Arraste dentro da janela fixa da moldura: move a FOTO (pan), a moldura
-  // não sai do lugar. Mesma matemática do recorte da captura.
-  const onPolaroidPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // captura indisponível — move/up no próprio elemento ainda chegam
-    }
-    polaroidDrag.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      startPan: polaroidPan,
-    };
-  };
-
-  const onPolaroidPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = polaroidDrag.current;
-    const windowElement = polaroidWindowRef.current;
-    if (!drag || drag.pointerId !== event.pointerId || windowElement === null) {
-      return;
-    }
-    const rect = windowElement.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) {
-      return;
-    }
-    const visible =
-      videoSize !== null
-        ? polaroidVisibleFraction(videoSize.width, videoSize.height)
-        : { w: 1, h: 1 };
-    setPolaroidPan(
-      polaroidPanFromDrag({
-        startPan: drag.startPan,
-        deltaXPx: event.clientX - drag.startX,
-        deltaYPx: event.clientY - drag.startY,
-        frameWidthPx: rect.width,
-        frameHeightPx: rect.height,
-        visibleFractionW: visible.w,
-        visibleFractionH: visible.h,
-      }),
-    );
-  };
-
-  const endPolaroidDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (polaroidDrag.current?.pointerId === event.pointerId) {
-      polaroidDrag.current = null;
-    }
   };
 
   // Arraste do sticker sobre o vídeo → frações do frame (mesma geometria
@@ -290,36 +226,27 @@ export function LiveCamera({
             />
 
             {polaroidOn && (
-              <div
-                className="camera-polaroid"
-                onPointerDown={onPolaroidPointerDown}
-                onPointerMove={onPolaroidPointerMove}
-                onPointerUp={endPolaroidDrag}
-                onPointerCancel={endPolaroidDrag}
+              <PolaroidFrame
+                pan={polaroidPan}
+                onPanChange={setPolaroidPan}
+                mediaWidth={videoSize?.width ?? 0}
+                mediaHeight={videoSize?.height ?? 0}
+                captionText={normalizedStickerText}
+                captionColor={stickerColor === "#ffffff" ? "#14172b" : stickerColor}
+                captionSizePercent={stickerSize}
               >
-                <div className="camera-polaroid-window" ref={polaroidWindowRef}>
-                  <video
-                    ref={polaroidVideoRef}
-                    className="camera-polaroid-video"
-                    style={{
-                      filter: presetCss(presetId),
-                      objectPosition: `${polaroidPan.x * 100}% ${polaroidPan.y * 100}%`,
-                    }}
-                    muted
-                    autoPlay
-                    playsInline
-                  />
-                </div>
-                <div
-                  className="camera-polaroid-caption"
+                <video
+                  ref={polaroidVideoRef}
+                  className="camera-polaroid-video"
                   style={{
-                    color: stickerColor === "#ffffff" ? "#14172b" : stickerColor,
-                    fontSize: `${stickerSize}cqw`,
+                    filter: presetCss(presetId),
+                    objectPosition: `${polaroidPan.x * 100}% ${polaroidPan.y * 100}%`,
                   }}
-                >
-                  {normalizedStickerText}
-                </div>
-              </div>
+                  muted
+                  autoPlay
+                  playsInline
+                />
+              </PolaroidFrame>
             )}
 
             <div className="camera-reticle" aria-hidden="true">
@@ -377,54 +304,16 @@ export function LiveCamera({
         <PresetPicker value={presetId} onChange={onPresetChange} variant="dark" />
 
         {stickerOpen && (
-          <div className="camera-text-panel">
-            <label htmlFor="camera-sticker-text">
-              Texto na foto
-              <input
-                id="camera-sticker-text"
-                type="text"
-                value={stickerText}
-                maxLength={MAX_STICKER_TEXT_LENGTH}
-                placeholder="Ex.: Florianópolis, 08/01/2027"
-                autoComplete="off"
-                onChange={(event) => setStickerText(event.target.value)}
-              />
-            </label>
-            <label htmlFor="camera-sticker-size">
-              Tamanho
-              <input
-                id="camera-sticker-size"
-                type="range"
-                min={STICKER_SIZE_MIN_PERCENT}
-                max={STICKER_SIZE_MAX_PERCENT}
-                step={0.5}
-                value={stickerSize}
-                onChange={(event) => setStickerSize(Number(event.target.value))}
-              />
-            </label>
-            <div className="camera-text-colors">
-              {TEXT_STICKER_COLORS.map((color) => (
-                <button
-                  key={color.id}
-                  type="button"
-                  aria-pressed={stickerColor === color.value}
-                  aria-label={color.label}
-                  className={`camera-text-swatch${stickerColor === color.value ? " is-selected" : ""}`}
-                  style={{ background: color.value }}
-                  onClick={() => setStickerColor(color.value)}
-                />
-              ))}
-            </div>
-            {stickerPos !== null && (
-              <button
-                type="button"
-                className="camera-text-reset"
-                onClick={() => setStickerPos(null)}
-              >
-                Recentralizar texto
-              </button>
-            )}
-          </div>
+          <TextStickerControls
+            text={stickerText}
+            onTextChange={setStickerText}
+            color={stickerColor}
+            onColorChange={setStickerColor}
+            size={stickerSize}
+            onSizeChange={setStickerSize}
+            showResetPosition={stickerPos !== null}
+            onResetPosition={() => setStickerPos(null)}
+          />
         )}
 
         <div className="camera-controls">

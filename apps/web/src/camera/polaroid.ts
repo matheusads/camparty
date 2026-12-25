@@ -134,31 +134,36 @@ export interface PolaroidCaption {
   sizePercent: number;
 }
 
-type DrawableVideo = Pick<HTMLVideoElement, "videoWidth" | "videoHeight">;
+export interface PolaroidMediaSource {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+}
 
 /**
  * Desenha a foto polaroid completa no canvas (fundo branco, recorte da foto
- * na janela e legenda manuscrita na base quando há texto).
+ * na janela e legenda manuscrita na base quando há texto). A fonte pode ser
+ * o `<video>` da câmera ou uma imagem da galeria já decodificada.
  */
 export function drawPolaroidCapture(
   context: CanvasRenderingContext2D,
-  video: DrawableVideo,
+  media: PolaroidMediaSource,
   args: { pan: PolaroidPan; caption?: PolaroidCaption },
 ): boolean {
-  if (video.videoWidth <= 0 || video.videoHeight <= 0) {
+  if (media.width <= 0 || media.height <= 0) {
     return false;
   }
   const canvas = context.canvas;
-  const frame = polaroidCanvasSize(video.videoWidth, video.videoHeight, args.pan);
+  const frame = polaroidCanvasSize(media.width, media.height, args.pan);
   canvas.width = frame.width;
   canvas.height = frame.height;
-  const source = polaroidSourceRect(video.videoWidth, video.videoHeight, args.pan);
+  const source = polaroidSourceRect(media.width, media.height, args.pan);
 
   context.save();
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, frame.width, frame.height);
   context.drawImage(
-    video as CanvasImageSource,
+    media.source,
     source.sx,
     source.sy,
     source.sw,

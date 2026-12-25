@@ -9,6 +9,7 @@ import { HighlightsRow } from "../components/HighlightsRow";
 import { ArrowLeftIcon, CameraIcon, FilmIcon, SparkleIcon } from "../components/Icons";
 import { LiveCamera } from "../components/LiveCamera";
 import { LoginCard } from "../components/LoginCard";
+import { PhotoEditor } from "../components/PhotoEditor";
 import { PhotoFeed } from "../components/PhotoFeed";
 import { PhotoGrid } from "../components/PhotoGrid";
 import { PrivacyLink } from "../components/PrivacyLink";
@@ -162,6 +163,32 @@ function EventMemberView({ event }: { event: EventSummary }) {
     showToast("Clique! Guardada no filme.");
   };
 
+  // Galeria: escolher arquivos abre o editor de efeitos (mesma tela da
+  // câmera); publicar enfileira a foto tratada e avança para a próxima.
+  const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const galleryFile = galleryFiles[galleryIndex] ?? null;
+
+  const advanceGallery = () => {
+    if (galleryIndex + 1 < galleryFiles.length) {
+      setGalleryIndex((index) => index + 1);
+    } else {
+      setGalleryFiles([]);
+      setGalleryIndex(0);
+    }
+  };
+
+  const publishGalleryPhoto = (file: File, chosenPresetId: PresetId) => {
+    if (enqueueMeta !== null) {
+      setPresetId(chosenPresetId);
+      void enqueue([file], { ...enqueueMeta, source: "gallery", presetId: chosenPresetId }).then(
+        (result) => setRejections(result.rejected),
+      );
+      showToast("Guardada no filme.");
+    }
+    advanceGallery();
+  };
+
   const activeHighlight = highlights.find((highlight) => highlight.key === activeHighlightKey);
   const emptyHint =
     activeHighlightKey === MY_ROLL_KEY
@@ -196,10 +223,10 @@ function EventMemberView({ event }: { event: EventSummary }) {
         </button>
         {enqueueMeta && (
           <GalleryUploadButton
-            meta={enqueueMeta}
-            presetId={presetId}
-            enqueue={enqueue}
-            onRejected={setRejections}
+            onFilesSelected={(files) => {
+              setGalleryFiles(files);
+              setGalleryIndex(0);
+            }}
           />
         )}
       </div>
@@ -276,6 +303,21 @@ function EventMemberView({ event }: { event: EventSummary }) {
           onPresetChange={setPresetId}
           onCapture={captureWithCamera}
           onClose={() => setCameraOpen(false)}
+        />
+      )}
+
+      {galleryFile !== null && enqueueMeta && (
+        <PhotoEditor
+          key={`${galleryIndex.toString()}-${galleryFile.name}-${galleryFile.lastModified.toString()}`}
+          file={galleryFile}
+          initialPresetId={presetId}
+          positionLabel={
+            galleryFiles.length > 1
+              ? `Foto ${(galleryIndex + 1).toString()} de ${galleryFiles.length.toString()}`
+              : undefined
+          }
+          onCancel={advanceGallery}
+          onPublish={publishGalleryPhoto}
         />
       )}
 

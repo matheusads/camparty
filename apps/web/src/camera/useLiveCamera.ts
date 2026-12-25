@@ -178,16 +178,20 @@ export function useLiveCamera(): LiveCamera {
     if (sticker?.polaroid) {
       // Moldura polaroid: redesenha o canvas inteiro (recorte + moldura);
       // o texto vira a legenda manuscrita da base, não o sticker flutuante.
-      const drawn = drawPolaroidCapture(context, video, {
-        pan: sticker.polaroid,
-        caption: sticker.text
-          ? {
-              text: sticker.text,
-              color: sticker.color ?? "#14172b",
-              sizePercent: sticker.sizePercent ?? 5.5,
-            }
-          : undefined,
-      });
+      const drawn = drawPolaroidCapture(
+        context,
+        { source: video, width: video.videoWidth, height: video.videoHeight },
+        {
+          pan: sticker.polaroid,
+          caption: sticker.text
+            ? {
+                text: sticker.text,
+                color: sticker.color ?? "#14172b",
+                sizePercent: sticker.sizePercent ?? 5.5,
+              }
+            : undefined,
+        },
+      );
       if (!drawn) {
         return null;
       }

@@ -109,7 +109,11 @@ describe("drawPolaroidCapture — desenho com ctx fake", () => {
     return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
   }
 
-  const fakeVideo = { videoWidth: 3840, videoHeight: 2160 } as HTMLVideoElement;
+  const fakeVideo = {
+    source: {} as CanvasImageSource,
+    width: 3840,
+    height: 2160,
+  };
 
   it("pinta o branco, recorta a foto e escreve a legenda na base", () => {
     const { ctx, calls } = fakeCtx();
@@ -129,9 +133,13 @@ describe("drawPolaroidCapture — desenho com ctx fake", () => {
     expect(drawPolaroidCapture(ctx, fakeVideo, { pan: POLAROID_CENTER_PAN })).toBe(true);
     expect(calls.some((c) => c.startsWith("fillText"))).toBe(false);
     expect(
-      drawPolaroidCapture(ctx, { videoWidth: 0, videoHeight: 0 } as HTMLVideoElement, {
-        pan: POLAROID_CENTER_PAN,
-      }),
+      drawPolaroidCapture(
+        ctx,
+        { source: {} as CanvasImageSource, width: 0, height: 0 },
+        {
+          pan: POLAROID_CENTER_PAN,
+        },
+      ),
     ).toBe(false);
   });
 });

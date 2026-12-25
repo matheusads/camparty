@@ -1,24 +1,19 @@
 import { type ChangeEvent, useState } from "react";
 import type { PresetId } from "../presets";
 import { ACCEPT_ATTR } from "../upload/paths";
-import type { EnqueueMeta, EnqueueResult } from "../upload/uploadQueue";
+import type { EnqueueResult } from "../upload/uploadQueue";
 import { GalleryIcon } from "./Icons";
 import { PresetPicker } from "./PresetPicker";
 
 /**
  * Botão de entrada da galeria (E4/E6) — input multiple com HEIC nativo no
  * accept (o iPhone entrega o original sem transcode, AGENTS.md §4).
+ * A escolha NÃO publica direto: abre o editor de efeitos (PhotoEditor).
  */
 export function GalleryUploadButton({
-  meta,
-  presetId,
-  enqueue,
-  onRejected,
+  onFilesSelected,
 }: {
-  meta: EnqueueMeta;
-  presetId: PresetId;
-  enqueue: (files: readonly File[], meta: EnqueueMeta) => Promise<EnqueueResult>;
-  onRejected: (rejected: EnqueueResult["rejected"]) => void;
+  onFilesSelected: (files: File[]) => void;
 }) {
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
@@ -26,9 +21,7 @@ export function GalleryUploadButton({
     if (files.length === 0) {
       return;
     }
-    void enqueue(files, { ...meta, presetId, source: "gallery" }).then((result) =>
-      onRejected(result.rejected),
-    );
+    onFilesSelected(files);
   };
 
   return (
