@@ -385,7 +385,7 @@ export function LiveCamera({
                 type="text"
                 value={stickerText}
                 maxLength={MAX_STICKER_TEXT_LENGTH}
-                placeholder="Ex.: Campinas, 08/01/2027"
+                placeholder="Ex.: Florianópolis, 08/01/2027"
                 autoComplete="off"
                 onChange={(event) => setStickerText(event.target.value)}
               />
