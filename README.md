@@ -2,7 +2,7 @@
 
 Álbum de fotos colaborativo para eventos: convidados entram por um link privado, adicionam fotos, aplicam filtros e navegam pelo álbum. Caso de uso real: casamento em 08/01/2027, com eventos beta antes.
 
-Guia completo de decisões e trabalho: [`AGENTS.md`](./AGENTS.md). Estado da infra: [`docs/infra.md`](./docs/infra.md).
+Guia completo de decisões e trabalho: [`AGENTS.md`](./AGENTS.md). Estado da infra: [`docs/infra.md`](./docs/infra.md). Arquitetura atual: [`docs/architecture.md`](./docs/architecture.md). Release notes da v1: [`docs/release-notes.md`](./docs/release-notes.md).
 
 ## Stack
 
