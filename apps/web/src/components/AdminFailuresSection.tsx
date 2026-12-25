@@ -3,12 +3,14 @@ import {
   ADMIN_RETRY_BUTTON_TEXT,
   type ReprocessPending,
   reprocessBusyText,
+  shouldShowAdminFailures,
 } from "../reprocess/reprocess";
 import { WarningIcon } from "./Icons";
 
 /**
- * Visão admin de falhas do evento (E7b): seção compacta (só renderiza
- * para claim `admin`; o hook nem assina a query para não-admin) com
+ * Visão admin de falhas do evento (E7b): seção compacta (só aparece para
+ * claim `admin` quando há falhas ou erro ao carregar; o hook nem assina a
+ * query para não-admin) com
  * miniatura/placeholder + "Reprocessar" por foto — chama a callable
  * `reprocessPhoto({ photoId })` sem presetId (preset atual do doc). É o
  * caminho de reparo das falhas de processamento (inclui docs de reparo da
@@ -28,7 +30,7 @@ export function AdminFailuresSection({
   onRetry: (photoId: string) => void;
 }) {
   const { photos, error } = useFailedPhotos(eventId, isAdmin);
-  if (!isAdmin) {
+  if (!shouldShowAdminFailures(isAdmin, photos, error)) {
     return null;
   }
 
@@ -40,11 +42,7 @@ export function AdminFailuresSection({
           {error}
         </p>
       )}
-      {photos === null ? (
-        <p className="hint">Carregando falhas…</p>
-      ) : photos.length === 0 ? (
-        <p className="hint">Nenhuma foto com falha no evento.</p>
-      ) : (
+      {photos !== null && photos.length > 0 ? (
         <ul className="failure-list">
           {photos.map((photo) => {
             const pendingOp = pending[photo.photoId];
@@ -77,7 +75,7 @@ export function AdminFailuresSection({
             );
           })}
         </ul>
-      )}
+      ) : null}
     </section>
   );
 }

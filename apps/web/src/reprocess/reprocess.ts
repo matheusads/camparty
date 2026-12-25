@@ -205,6 +205,19 @@ export function adminFailedPhotosFromDocs(
   });
 }
 
+/**
+ * A seção admin só existe quando há algo acionável: uma falha para
+ * reprocessar ou um erro ao carregar a lista. Admin sem falhas — e o
+ * carregamento inicial — não renderiza nada no álbum.
+ */
+export function shouldShowAdminFailures(
+  isAdmin: boolean,
+  photos: readonly AdminFailedPhoto[] | null,
+  error: string | null,
+): boolean {
+  return isAdmin && (error !== null || (photos !== null && photos.length > 0));
+}
+
 /** Minhas falhas (widget do autor): só fotos `failed` do próprio uid. */
 export function failedPhotosForAuthor<T extends { photoId: string; uid: string; status: string }>(
   photos: readonly T[],

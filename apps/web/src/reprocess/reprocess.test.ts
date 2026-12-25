@@ -17,6 +17,7 @@ import {
   RETRY_BUSY_TEXT,
   reprocessBusyText,
   reprocessErrorMessage,
+  shouldShowAdminFailures,
 } from "./reprocess";
 
 describe("canReprocessPhoto — própria ou admin (espelha a callable E7a)", () => {
@@ -214,6 +215,32 @@ describe("adminFailedPhotosFromDocs — visão de falhas só para admin", () => 
       photoDoc("c", { status: "failed", createdAt: { toMillis: () => 100 } }),
     ]);
     expect(result.map((photo) => photo.photoId)).toEqual(["c", "a", "b"]);
+  });
+});
+
+describe("shouldShowAdminFailures — seção só aparece com algo acionável", () => {
+  const falha = {
+    photoId: "p1",
+    uid: "u1",
+    authorName: "Tia Márcia",
+    error: null,
+    createdAt: 1000,
+  };
+
+  it("admin sem falhas (e durante o carregamento) não vê a seção", () => {
+    expect(shouldShowAdminFailures(true, [], null)).toBe(false);
+    expect(shouldShowAdminFailures(true, null, null)).toBe(false);
+  });
+
+  it("admin vê a seção com falhas ou com erro de carregamento", () => {
+    expect(shouldShowAdminFailures(true, [falha], null)).toBe(true);
+    expect(shouldShowAdminFailures(true, [], "falhou ao carregar")).toBe(true);
+    expect(shouldShowAdminFailures(true, null, "falhou ao carregar")).toBe(true);
+  });
+
+  it("não-admin nunca vê, mesmo com falhas ou erro", () => {
+    expect(shouldShowAdminFailures(false, [falha], null)).toBe(false);
+    expect(shouldShowAdminFailures(false, [], "falhou ao carregar")).toBe(false);
   });
 });
 
