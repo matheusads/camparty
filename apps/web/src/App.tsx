@@ -7,6 +7,7 @@ import { isInAppBrowser } from "./lib/inAppBrowser";
 import { AdminPage } from "./pages/AdminPage";
 import { EventPage } from "./pages/EventPage";
 import { HomePage } from "./pages/HomePage";
+import { ProfilePage } from "./pages/ProfilePage";
 import "./index.css";
 
 // Detectado uma vez na carga: browsers de app (Instagram etc.) bloqueiam o
@@ -48,6 +49,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/e/:slug" element={<EventPage />} />
+          <Route path="/perfil" element={<ProfilePage />} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

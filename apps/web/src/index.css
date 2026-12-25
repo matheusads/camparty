@@ -1910,6 +1910,10 @@ form button[type="submit"] {
   gap: 0.7rem;
 }
 
+.my-photo-count {
+  margin: 0.45rem 0 0;
+}
+
 .event-card .copy-link {
   margin: 0.7rem 0 0;
 }

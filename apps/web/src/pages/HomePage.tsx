@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { BrandMark } from "../components/BrandMark";
 import { ArrowRightIcon, CheckIcon, SparkleIcon } from "../components/Icons";
@@ -90,6 +90,9 @@ function IdentityCard({
         <p className="greeting">Olá, {displayName}</p>
         <p className="hint">{isAnonymous ? "entrou só com o nome" : "conta Google"}</p>
       </div>
+      <Link to="/perfil" className="button-ghost">
+        Minhas festas
+      </Link>
       <button type="button" className="button-ghost" onClick={() => void signOut()}>
         Sair
       </button>
