@@ -9,9 +9,11 @@ import {
   formatEventDate,
   hasAdminClaim,
   inviteLink,
+  MAX_EVENT_DESCRIPTION_LENGTH,
   MAX_EVENT_NAME_LENGTH,
   MAX_SLUG_ATTEMPTS,
   SlugCollisionError,
+  validateEventDescription,
   validateEventName,
   whatsappMessage,
   whatsappShareUrl,
@@ -68,6 +70,29 @@ describe("validateEventName — validação do form de criação", () => {
   });
 });
 
+describe("validateEventDescription — bio opcional do evento", () => {
+  it("vazia → null (campo omitido do doc)", () => {
+    expect(validateEventDescription("")).toEqual({ ok: true, value: null });
+    expect(validateEventDescription("   \n ")).toEqual({ ok: true, value: null });
+  });
+
+  it("trim + CRLF normalizado, quebras simples preservadas", () => {
+    expect(validateEventDescription("  Nosso dia\r\nEspaço Jardim  ")).toEqual({
+      ok: true,
+      value: "Nosso dia\nEspaço Jardim",
+    });
+  });
+
+  it("limite de tamanho", () => {
+    expect(validateEventDescription("x".repeat(MAX_EVENT_DESCRIPTION_LENGTH)).ok).toBe(true);
+    const tooLong = validateEventDescription("x".repeat(MAX_EVENT_DESCRIPTION_LENGTH + 1));
+    expect(tooLong.ok).toBe(false);
+    if (!tooLong.ok) {
+      expect(tooLong.error).toContain(String(MAX_EVENT_DESCRIPTION_LENGTH));
+    }
+  });
+});
+
 describe("eventCoreData — doc events/{slug} no create (§3.1)", () => {
   it("campos do create: name, inviteSlug == slug, contadores 0, createdBy", () => {
     expect(eventCoreData("Festa Beta", "festa-beta-9x2k", "uid-admin")).toEqual({
@@ -77,6 +102,18 @@ describe("eventCoreData — doc events/{slug} no create (§3.1)", () => {
       photographerCount: 0,
       createdBy: "uid-admin",
     });
+  });
+
+  it("descrição preenchida entra no doc; vazia é omitida", () => {
+    expect(
+      eventCoreData("Festa Beta", "festa-beta-9x2k", "uid-admin", "  Nossa festa  "),
+    ).toMatchObject({ description: "Nossa festa" });
+    expect(eventCoreData("Festa Beta", "festa-beta-9x2k", "uid-admin", "  ")).not.toHaveProperty(
+      "description",
+    );
+    expect(eventCoreData("Festa Beta", "festa-beta-9x2k", "uid-admin", null)).not.toHaveProperty(
+      "description",
+    );
   });
 });
 
@@ -141,6 +178,7 @@ describe("adminEventFromDoc — mapeia o doc para a listagem", () => {
     expect(
       adminEventFromDoc("festa-beta-9x2k", {
         name: "Festa Beta",
+        description: "Nossa festa",
         photoCount: 12,
         photographerCount: 5,
         eventDate: { toMillis: () => Date.UTC(2027, 0, 8) },
@@ -149,6 +187,7 @@ describe("adminEventFromDoc — mapeia o doc para a listagem", () => {
     ).toEqual({
       eventId: "festa-beta-9x2k",
       name: "Festa Beta",
+      description: "Nossa festa",
       photoCount: 12,
       photographerCount: 5,
       eventDate: Date.UTC(2027, 0, 8),
@@ -160,6 +199,7 @@ describe("adminEventFromDoc — mapeia o doc para a listagem", () => {
     expect(adminEventFromDoc("x-k1a2", {})).toEqual({
       eventId: "x-k1a2",
       name: "Festa",
+      description: null,
       photoCount: 0,
       photographerCount: 0,
       eventDate: null,

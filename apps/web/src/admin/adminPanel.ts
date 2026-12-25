@@ -14,6 +14,9 @@ import { generateEventSlug, isValidSlug } from "../lib/slug";
 
 export const MAX_EVENT_NAME_LENGTH = 50;
 
+/** Limite da descrição/bio opcional do evento (header do álbum). */
+export const MAX_EVENT_DESCRIPTION_LENGTH = 280;
+
 /** Tentativas de sufixo novo antes de desistir da colisão de slug. */
 export const MAX_SLUG_ATTEMPTS = 5;
 
@@ -82,15 +85,47 @@ export function validateEventName(raw: string): EventNameValidation {
   return { ok: true, value };
 }
 
+export type EventDescriptionValidation =
+  { ok: true; value: string | null } | { ok: false; error: string };
+
+/**
+ * Valida e normaliza a descrição/bio opcional. Vazio é válido e vira `null`
+ * (o campo é omitido do doc); quebras de linha simples são preservadas.
+ */
+export function validateEventDescription(raw: string): EventDescriptionValidation {
+  const value = raw
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .trim()
+    .replace(/\n{3,}/g, "\n\n");
+  if (value.length === 0) {
+    return { ok: true, value: null };
+  }
+  if (value.length > MAX_EVENT_DESCRIPTION_LENGTH) {
+    return {
+      ok: false,
+      error: `Descrição muito longa — use até ${MAX_EVENT_DESCRIPTION_LENGTH} caracteres.`,
+    };
+  }
+  return { ok: true, value };
+}
+
 /**
  * Campos do doc `events/{slug}` escritos pelo create do admin, sem os que
  * dependem do servidor (§3.1: `createdAt` é serverTimestamp, colado pela
  * camada de Firestore; contadores nascem em 0 e a Function é a escritora
- * autoritária daí em diante).
+ * autoritária daí em diante). A descrição só entra quando preenchida.
  */
-export function eventCoreData(name: string, slug: string, createdBy: string) {
+export function eventCoreData(
+  name: string,
+  slug: string,
+  createdBy: string,
+  description?: string | null,
+) {
+  const normalizedDescription = description?.trim();
   return {
     name,
+    ...(normalizedDescription ? { description: normalizedDescription } : {}),
     inviteSlug: slug,
     photoCount: 0,
     photographerCount: 0,

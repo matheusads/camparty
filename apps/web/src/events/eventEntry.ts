@@ -13,10 +13,21 @@ export interface EventSummary {
   /** = slug completo (decisão Q1-b: doc id é o próprio slug). */
   eventId: string;
   name: string;
+  /** Bio opcional exibida no header do álbum; ausente/null em eventos antigos. */
+  description?: string | null;
   photoCount: number;
   photographerCount: number;
   /** Epoch ms — null quando o evento não tem data (campo opcional, Q8). */
   eventDate: number | null;
+}
+
+/** Subtítulo padrão do álbum quando o evento não tem descrição/bio. */
+export const DEFAULT_EVENT_BIO = "Álbum colaborativo ao vivo · cada foto, de um convidado";
+
+/** Texto da bio do header: descrição do evento ou o fallback padrão. */
+export function eventBioText(event: Pick<EventSummary, "description">): string {
+  const description = event.description?.trim();
+  return description ? description : DEFAULT_EVENT_BIO;
 }
 
 /** Resultado da resolução do link (GET público `events/{slug}`). */
@@ -49,6 +60,14 @@ export type EventAuthStatus = "loading" | "signed-out" | "signed-in";
 
 function toCount(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+}
+
+function toDescription(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const description = value.replace(/\r\n?/g, "\n").trim();
+  return description.length > 0 ? description : null;
 }
 
 function toMillis(value: unknown): number | null {
@@ -92,6 +111,7 @@ export function eventSummaryFromDoc(eventId: string, data: Record<string, unknow
   return {
     eventId,
     name: name.length > 0 ? name : "Festa",
+    description: toDescription(data.description),
     photoCount: toCount(data.photoCount),
     photographerCount: toCount(data.photographerCount),
     eventDate: toMillis(data.eventDate),

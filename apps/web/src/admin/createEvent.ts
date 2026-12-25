@@ -16,6 +16,7 @@ export async function createEvent(
   name: string,
   createdBy: string,
   firstSlug?: string,
+  description?: string | null,
 ): Promise<string> {
   return createEventWithUniqueSlug(name, {
     firstSlug,
@@ -27,7 +28,7 @@ export async function createEvent(
           throw new SlugCollisionError(slug);
         }
         tx.set(ref, {
-          ...eventCoreData(name, slug, createdBy),
+          ...eventCoreData(name, slug, createdBy, description),
           createdAt: serverTimestamp(),
         });
       });

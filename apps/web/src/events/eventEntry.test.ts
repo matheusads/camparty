@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   canAttemptJoin,
+  DEFAULT_EVENT_BIO,
   deriveEventView,
   type EventAuthStatus,
   type EventLookup,
+  eventBioText,
   eventDateText,
   eventRoute,
   eventSummaryFromDoc,
@@ -67,10 +69,11 @@ describe("deriveEventView — decisões de estado da entrada por link", () => {
 });
 
 describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
-  it("extrai campos presentes (inclusive eventDate)", () => {
+  it("extrai campos presentes (inclusive eventDate e description)", () => {
     expect(
       eventSummaryFromDoc("festa-beta-x7k2", {
         name: "Casamento da Julia",
+        description: "  Nossa festa\r\ncom amor  ",
         photoCount: 12,
         photographerCount: 5,
         eventDate: { toMillis: () => Date.UTC(2027, 0, 8) },
@@ -78,6 +81,7 @@ describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
     ).toEqual({
       eventId: "festa-beta-x7k2",
       name: "Casamento da Julia",
+      description: "Nossa festa\ncom amor",
       photoCount: 12,
       photographerCount: 5,
       eventDate: Date.UTC(2027, 0, 8),
@@ -88,6 +92,7 @@ describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
     expect(eventSummaryFromDoc("x-k1a2", { name: "X" })).toEqual({
       eventId: "x-k1a2",
       name: "X",
+      description: null,
       photoCount: 0,
       photographerCount: 0,
       eventDate: null,
@@ -98,6 +103,7 @@ describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
     expect(eventSummaryFromDoc("x-k1a2", {})).toEqual({
       eventId: "x-k1a2",
       name: "Festa",
+      description: null,
       photoCount: 0,
       photographerCount: 0,
       eventDate: null,
@@ -110,6 +116,18 @@ describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
     expect(
       eventSummaryFromDoc("x-k1a2", { name: "X", eventDate: "2027-01-08" }).eventDate,
     ).toBeNull();
+    // description vazia/não-string → null (o header usa o subtítulo padrão)
+    expect(eventSummaryFromDoc("x-k1a2", { name: "X", description: "   " }).description).toBeNull();
+    expect(eventSummaryFromDoc("x-k1a2", { name: "X", description: 12 }).description).toBeNull();
+  });
+});
+
+describe("eventBioText — bio do header com fallback", () => {
+  it("descrição presente aparece; ausente/vazia usa o padrão", () => {
+    expect(eventBioText({ description: "Nosso grande dia" })).toBe("Nosso grande dia");
+    expect(eventBioText({ description: null })).toBe(DEFAULT_EVENT_BIO);
+    expect(eventBioText({ description: "   " })).toBe(DEFAULT_EVENT_BIO);
+    expect(eventBioText({})).toBe(DEFAULT_EVENT_BIO);
   });
 });
 

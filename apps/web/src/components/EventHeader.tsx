@@ -1,5 +1,4 @@
-import type { EventSummary } from "../events/eventEntry";
-import { eventDateText } from "../events/eventEntry";
+import { type EventSummary, eventBioText, eventDateText } from "../events/eventEntry";
 import { BrandMark } from "./BrandMark";
 
 /**
@@ -41,7 +40,7 @@ export function EventHeader({ event }: { event: EventSummary }) {
 
       <div className="event-bio">
         <h1 className="event-name">{event.name}</h1>
-        <p className="event-bio-sub">Álbum colaborativo ao vivo · cada foto, de um convidado</p>
+        <p className="event-bio-sub">{eventBioText(event)}</p>
       </div>
     </header>
   );

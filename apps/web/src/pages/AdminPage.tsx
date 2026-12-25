@@ -6,7 +6,9 @@ import {
   deriveAdminView,
   formatEventDate,
   inviteLink,
+  MAX_EVENT_DESCRIPTION_LENGTH,
   MAX_EVENT_NAME_LENGTH,
+  validateEventDescription,
   validateEventName,
   whatsappMessage,
   whatsappShareUrl,
@@ -92,6 +94,7 @@ function CreateEventForm({
   onCreated: () => void;
 }) {
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   // Sufixo estável enquanto o nome é digitado — só regenera em colisão
   // (o slug vencedor volta no onCreated/success) ou ao resetar o form.
   const [suffix, setSuffix] = useState(() => randomSlugSuffix());
@@ -112,16 +115,27 @@ function CreateEventForm({
       setError(validation.error);
       return;
     }
+    const descriptionValidation = validateEventDescription(description);
+    if (!descriptionValidation.ok) {
+      setError(descriptionValidation.error);
+      return;
+    }
     setError(null);
     setSubmitting(true);
     // Primeira tentativa = o slug do preview (o link que o admin está vendo);
     // colisão → createEvent regenera o sufixo e tenta de novo.
-    createEvent(validation.value, createdBy, generateEventSlug(validation.value, suffix))
+    createEvent(
+      validation.value,
+      createdBy,
+      generateEventSlug(validation.value, suffix),
+      descriptionValidation.value,
+    )
       .then((slug) => {
         // Sucesso: mostra o link criado, reseta o form para o próximo evento
         // (o slug pode ter sufixo novo se houve colisão — o vencedor é este).
         setCreatedSlug(slug);
         setName("");
+        setDescription("");
         setSuffix(randomSlugSuffix());
         onCreated();
       })
@@ -155,6 +169,32 @@ function CreateEventForm({
           aria-invalid={error ? true : undefined}
         />
       </label>
+
+      <label htmlFor="event-description">
+        Descrição <span className="hint">(opcional)</span>
+        <textarea
+          id="event-description"
+          name="event-description"
+          rows={2}
+          autoComplete="off"
+          placeholder="Ex.: Nosso grande dia · 08/01/2027 · Espaço Jardim"
+          value={description}
+          maxLength={MAX_EVENT_DESCRIPTION_LENGTH}
+          onChange={(e) => {
+            setDescription(e.target.value);
+            if (error) {
+              setError(null);
+            }
+            if (createdSlug) {
+              setCreatedSlug(null);
+            }
+          }}
+          aria-describedby="event-description-hint"
+        />
+      </label>
+      <p id="event-description-hint" className="field-hint hint">
+        Aparece como a bio no topo do álbum — até {MAX_EVENT_DESCRIPTION_LENGTH} caracteres.
+      </p>
 
       {showPreview && (
         <p className="slug-preview">
