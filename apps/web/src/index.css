@@ -89,6 +89,10 @@ a {
 
 img {
   max-width: 100%;
+  /* Long-press do sistema (copiar/abrir imagem) não pode disparar sobre
+     fotos — quem segura a foto é o press-and-hold do app. */
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
 }
 
 code {
@@ -1208,6 +1212,9 @@ form button[type="submit"] {
   padding: 1rem;
   background: rgba(10, 10, 18, 0.88);
   backdrop-filter: blur(6px);
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
   animation: holdZoomFadeIn 0.18s ease-out;
 }
 

@@ -185,6 +185,7 @@ export function PhotoGrid({
                     onPointerUp: endHold,
                     onPointerCancel: endHold,
                     onContextMenu: (event: React.MouseEvent<HTMLElement>) => event.preventDefault(),
+                    onDragStart: (event: React.DragEvent<HTMLElement>) => event.preventDefault(),
                     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) =>
                       tileKeyDown(event, photo.photoId),
                   }
@@ -216,6 +217,8 @@ export function PhotoGrid({
           role="dialog"
           aria-modal="true"
           aria-label={`Foto por ${zoomPhoto.authorName}`}
+          onContextMenu={(event) => event.preventDefault()}
+          onDragStart={(event) => event.preventDefault()}
         >
           <div className="hold-zoom-media">
             <FeedImage
