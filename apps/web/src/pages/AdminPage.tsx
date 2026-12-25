@@ -15,6 +15,8 @@ import { createEvent } from "../admin/createEvent";
 import { useAdminAccess } from "../admin/useAdminAccess";
 import { useAdminEvents } from "../admin/useAdminEvents";
 import { useAuth } from "../auth/AuthContext";
+import { BrandMark } from "../components/BrandMark";
+import { ArrowLeftIcon } from "../components/Icons";
 import { LoginCard } from "../components/LoginCard";
 import { copyToClipboard } from "../lib/clipboard";
 import { generateEventSlug, randomSlugSuffix } from "../lib/slug";
@@ -66,7 +68,12 @@ function EventCard({ event, origin }: { event: AdminEvent; origin: string }) {
       <p className="copy-link">{link}</p>
       <div className="button-row">
         <CopyLinkButton link={link} />
-        <a className="button" href={shareUrl} target="_blank" rel="noopener noreferrer">
+        <a
+          className="button button-whatsapp"
+          href={shareUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           Mandar no WhatsApp
         </a>
       </div>
@@ -224,15 +231,22 @@ function AdminPanel() {
   const { state: eventsState, reload } = useAdminEvents();
 
   return (
-    <main className="container">
-      <header className="admin-header">
-        <div>
-          <p className="event-kicker">Painel dos organizadores</p>
-          <h1>Eventos</h1>
-        </div>
+    <main className="album-shell">
+      <div className="album-topbar">
+        <Link to="/" className="brand-lockup">
+          <BrandMark size={26} />
+          <span>CamParty</span>
+        </Link>
         <button type="button" className="button-ghost" onClick={() => void signOut()}>
           Sair
         </button>
+      </div>
+
+      <header className="admin-header">
+        <div>
+          <p className="admin-kicker">Painel dos organizadores</p>
+          <h1>Eventos</h1>
+        </div>
       </header>
 
       {state.status === "authenticated" && (
@@ -241,9 +255,12 @@ function AdminPanel() {
 
       <EventsList state={eventsState} origin={origin} onRetry={reload} />
 
-      <p>
-        <Link to="/">← Voltar para a home</Link>
-      </p>
+      <div className="album-body" style={{ marginTop: "1rem" }}>
+        <Link to="/" className="button-ghost">
+          <ArrowLeftIcon size={16} />
+          Voltar para a home
+        </Link>
+      </div>
     </main>
   );
 }
@@ -267,36 +284,76 @@ export function AdminPage() {
   switch (deriveAdminView(authStatus, claim).view) {
     case "loading":
       return (
-        <main className="container">
-          <h1>CamParty</h1>
-          <p className="hint">Carregando…</p>
+        <main className="stage-night">
+          <div className="stage-inner">
+            <div className="stage-center">
+              <div className="stage-hero-mark">
+                <BrandMark size={48} />
+              </div>
+              <p className="hint" style={{ textAlign: "center" }}>
+                Carregando…
+              </p>
+            </div>
+          </div>
         </main>
       );
     case "login":
       return (
-        <main className="container">
-          <header className="event-header">
-            <p className="event-kicker">Área dos organizadores</p>
-            <h1>CamParty</h1>
-          </header>
-          <LoginCard subheading="Entre com a conta Google dos organizadores para criar eventos e gerar os links de convite." />
+        <main className="stage-night">
+          <div className="stage-inner">
+            <div className="stage-center">
+              <div className="stage-hero-mark">
+                <BrandMark size={52} />
+              </div>
+              <p className="stage-kicker">Área dos organizadores</p>
+              <h1 className="stage-title stage-title-center">CamParty</h1>
+              <p className="stage-subtitle stage-subtitle-center">
+                Entre com a conta Google dos organizadores para criar eventos e gerar os links de
+                convite.
+              </p>
+              <div className="stage-panel">
+                <LoginCard />
+              </div>
+              <Link to="/" className="stage-back-link">
+                <ArrowLeftIcon size={16} />
+                Voltar para a home
+              </Link>
+            </div>
+          </div>
         </main>
       );
     case "denied":
       return (
-        <main className="container">
-          <h1>Área restrita</h1>
-          <p>Este painel é só para os organizadores do evento (os noivos).</p>
-          <p className="hint">
-            Se você deveria ter acesso, peça a eles para liberar o seu e-mail e entre de novo com a
-            conta Google — o acesso vale a partir do próximo login.
-          </p>
-          <button type="button" className="button" onClick={() => void refresh()}>
-            Verificar acesso de novo
-          </button>
-          <p>
-            <Link to="/">← Voltar para a home</Link>
-          </p>
+        <main className="stage-night">
+          <div className="stage-inner">
+            <div className="stage-center">
+              <div className="stage-hero-mark">
+                <BrandMark size={48} />
+              </div>
+              <p className="stage-kicker">Acesso restrito</p>
+              <h1 className="stage-title stage-title-center">Área restrita</h1>
+              <p className="stage-subtitle stage-subtitle-center">
+                Este painel é só para os organizadores do evento (os noivos).
+              </p>
+              <div className="stage-panel">
+                <p className="hint" style={{ marginTop: 0 }}>
+                  Se você deveria ter acesso, peça a eles para liberar o seu e-mail e entre de novo
+                  com a conta Google — o acesso vale a partir do próximo login.
+                </p>
+                <button
+                  type="button"
+                  className="button button-primary"
+                  onClick={() => void refresh()}
+                >
+                  Verificar acesso de novo
+                </button>
+              </div>
+              <Link to="/" className="stage-back-link">
+                <ArrowLeftIcon size={16} />
+                Voltar para a home
+              </Link>
+            </div>
+          </div>
         </main>
       );
     case "panel":

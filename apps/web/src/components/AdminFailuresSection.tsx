@@ -4,6 +4,7 @@ import {
   type ReprocessPending,
   reprocessBusyText,
 } from "../reprocess/reprocess";
+import { WarningIcon } from "./Icons";
 
 /**
  * Visão admin de falhas do evento (E7b): seção compacta (só renderiza
@@ -51,7 +52,7 @@ export function AdminFailuresSection({
             return (
               <li key={photo.photoId} className="failure-item">
                 <div className="failure-thumb" role="img" aria-label="Miniatura indisponível">
-                  ⚠️
+                  <WarningIcon size={20} />
                 </div>
                 <div className="failure-info">
                   <span className="failure-author">{photo.authorName}</span>

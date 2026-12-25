@@ -10,6 +10,7 @@ import {
   queueCounts,
   type RemotePhoto,
 } from "../upload/queueCore";
+import { WarningIcon } from "./Icons";
 
 /**
  * Widget de status da fila (E4) — a UI honesta do §4: por foto, a máquina
@@ -60,8 +61,11 @@ export function QueueStatusWidget({
       <p className="queue-counts">{parts.join(" · ")}</p>
       {inFlight > 0 && (
         <p className="queue-warning" role="status">
-          ⚠️ Uma foto só está segura quando o upload termina — não feche o navegador enquanto houver
-          fotos subindo.
+          <WarningIcon size={16} />
+          <span>
+            Uma foto só está segura quando o upload termina — não feche o navegador enquanto houver
+            fotos subindo.
+          </span>
         </p>
       )}
       <ul className="queue-list">

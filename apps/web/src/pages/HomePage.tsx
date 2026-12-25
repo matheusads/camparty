@@ -1,6 +1,8 @@
 import { type FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { BrandMark } from "../components/BrandMark";
+import { ArrowRightIcon, CheckIcon, SparkleIcon } from "../components/Icons";
 import { LoginCard } from "../components/LoginCard";
 import { PrivacyLink } from "../components/PrivacyLink";
 import { eventRoute } from "../events/eventEntry";
@@ -34,7 +36,7 @@ function EnterByLinkForm() {
           type="text"
           inputMode="url"
           autoComplete="off"
-          placeholder="https://camparty.web.app/e/festa-k3x9"
+          placeholder="camparty.web.app/e/festa-k3x9"
           value={value}
           onChange={(e) => {
             setValue(e.target.value);
@@ -45,8 +47,9 @@ function EnterByLinkForm() {
           aria-invalid={error ? true : undefined}
         />
       </label>
-      <button type="submit" className="button">
+      <button type="submit" className="button button-primary">
         Entrar na festa
+        <ArrowRightIcon size={18} />
       </button>
       {error && (
         <p role="alert" className="error">
@@ -87,7 +90,7 @@ function IdentityCard({
         <p className="greeting">Olá, {displayName}</p>
         <p className="hint">{isAnonymous ? "entrou só com o nome" : "conta Google"}</p>
       </div>
-      <button type="button" className="button button-ghost" onClick={() => void signOut()}>
+      <button type="button" className="button-ghost" onClick={() => void signOut()}>
         Sair
       </button>
     </header>
@@ -101,30 +104,65 @@ export function HomePage() {
   const { state } = useAuth();
 
   return (
-    <main className="container">
-      <h1>CamParty</h1>
-      <p>Álbum de fotos colaborativo do seu evento.</p>
+    <main className="stage-night">
+      <div className="stage-inner">
+        <header className="stage-topbar">
+          <span className="brand-lockup">
+            <BrandMark size={30} />
+            <span>CamParty</span>
+          </span>
+          <span className="stage-badge">
+            <SparkleIcon size={12} />
+            Álbum colaborativo
+          </span>
+        </header>
 
-      <EnterByLinkForm />
+        <div className="stage-center">
+          <h1 className="stage-title">
+            Sua festa pelos olhos de cada <span className="title-highlight">convidado.</span>
+          </h1>
+          <p className="stage-subtitle">
+            Câmera ao vivo com filtros de filme, upload da galeria e tudo reunido em tempo real.
+          </p>
 
-      {state.status === "loading" && <p className="hint">Carregando…</p>}
+          <div className="stage-panel">
+            <EnterByLinkForm />
+          </div>
 
-      {state.status === "authenticated" && (
-        <IdentityCard
-          displayName={state.user.displayName ?? "convidado"}
-          photoURL={state.user.photoURL}
-          isAnonymous={state.user.isAnonymous}
-        />
-      )}
+          <ul className="stage-perks" aria-label="Destaques do CamParty">
+            <li>
+              <CheckIcon size={15} />
+              Sem aplicativo e sem limite de fotos
+            </li>
+            <li>
+              <CheckIcon size={15} />
+              Original guardado com qualidade total
+            </li>
+          </ul>
 
-      {state.status === "unauthenticated" && (
-        <>
-          <p className="divider">ou entre para começar</p>
-          <LoginCard subheading="Entre com Google ou só com o seu nome." />
-        </>
-      )}
+          {state.status === "loading" && (
+            <p className="hint" style={{ textAlign: "center" }}>
+              Carregando…
+            </p>
+          )}
 
-      <PrivacyLink />
+          {state.status === "authenticated" && (
+            <IdentityCard
+              displayName={state.user.displayName ?? "convidado"}
+              photoURL={state.user.photoURL}
+              isAnonymous={state.user.isAnonymous}
+            />
+          )}
+
+          {state.status === "unauthenticated" && (
+            <div className="stage-panel">
+              <LoginCard subheading="Entre com Google ou só com o seu nome." />
+            </div>
+          )}
+        </div>
+
+        <PrivacyLink />
+      </div>
     </main>
   );
 }

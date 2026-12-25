@@ -1,5 +1,7 @@
 import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthContext";
+import { BrandMark } from "./components/BrandMark";
+import { ArrowLeftIcon } from "./components/Icons";
 import { OpenInBrowserScreen } from "./components/OpenInBrowserScreen";
 import { isInAppBrowser } from "./lib/inAppBrowser";
 import { AdminPage } from "./pages/AdminPage";
@@ -13,11 +15,25 @@ const inApp = isInAppBrowser(navigator.userAgent);
 
 function NotFoundPage() {
   return (
-    <main className="container">
-      <h1>Página não encontrada</h1>
-      <p>
-        <Link to="/">← Voltar para a home</Link>
-      </p>
+    <main className="stage-night">
+      <div className="stage-inner">
+        <div className="stage-center">
+          <div className="stage-hero-mark">
+            <BrandMark size={52} />
+          </div>
+          <p className="stage-kicker">CamParty</p>
+          <h1 className="stage-title stage-title-center">Página não encontrada</h1>
+          <p className="stage-subtitle stage-subtitle-center">
+            Esse endereço não existe — volte para o início e cole o link da festa.
+          </p>
+          <div className="stage-panel">
+            <Link to="/" className="button button-primary">
+              <ArrowLeftIcon size={18} />
+              Voltar para a home
+            </Link>
+          </div>
+        </div>
+      </div>
     </main>
   );
 }

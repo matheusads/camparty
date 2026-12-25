@@ -3,20 +3,19 @@ import { PRESET_LIST, type PresetId, presetCss } from "../presets";
 /**
  * Seletor de preset (E6): mesmas 5 opções da câmera da Function (§4). O
  * swatch é um degradê colorido com o próprio CSS do preset aplicado — a
- * escolha é visual, sem texto explicativo. Valor compartilhado entre a
- * câmera e a galeria (o preset vale para as próximas fotos).
+ * escolha é visual, em pílulas compactas de filme.
  */
 export function PresetPicker({
   value,
   onChange,
-  compact = false,
+  variant = "light",
 }: {
   value: PresetId;
   onChange: (preset: PresetId) => void;
-  compact?: boolean;
+  variant?: "light" | "dark";
 }) {
   return (
-    <fieldset className={`preset-picker${compact ? " preset-picker-compact" : ""}`}>
+    <fieldset className={`preset-picker${variant === "dark" ? " preset-picker-dark" : ""}`}>
       <legend className="sr-only">Filtro das próximas fotos</legend>
       {PRESET_LIST.map((preset) => {
         const selected = preset.id === value;

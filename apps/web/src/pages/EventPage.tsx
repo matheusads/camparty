@@ -3,15 +3,17 @@ import { Link, useParams } from "react-router-dom";
 import { useAdminAccess } from "../admin/useAdminAccess";
 import { useAuth } from "../auth/AuthContext";
 import { AdminFailuresSection } from "../components/AdminFailuresSection";
+import { BrandMark } from "../components/BrandMark";
 import { EventHeader } from "../components/EventHeader";
 import { HighlightsRow } from "../components/HighlightsRow";
+import { ArrowLeftIcon, CameraIcon, FilmIcon, SparkleIcon } from "../components/Icons";
 import { LiveCamera } from "../components/LiveCamera";
 import { LoginCard } from "../components/LoginCard";
 import { PhotoFeed } from "../components/PhotoFeed";
 import { PhotoGrid } from "../components/PhotoGrid";
 import { PrivacyLink } from "../components/PrivacyLink";
 import { QueueStatusWidget } from "../components/QueueStatusWidget";
-import { UploadPanel } from "../components/UploadPanel";
+import { GalleryUploadButton, UploadPanel } from "../components/UploadPanel";
 import { ViewToggle } from "../components/ViewToggle";
 import type { EventSummary } from "../events/eventEntry";
 import { useEventEntry } from "../events/useEventEntry";
@@ -23,20 +25,32 @@ import { useReprocessPhoto } from "../feed/useReprocessPhoto";
 import { loadViewMode, saveViewMode, type ViewMode } from "../feed/viewMode";
 import { DEFAULT_PRESET_ID, type PresetId } from "../presets";
 import { failedPhotosForAuthor } from "../reprocess/reprocess";
+import type { EnqueueResult } from "../upload/uploadQueue";
 import { useUploadQueue } from "../upload/useUploadQueue";
 
 /** Bloco amigável para link ruim — com caminho de volta. */
 function LinkProblem({ title, message }: { title: string; message: string }) {
   return (
-    <main className="container">
-      <h1>{title}</h1>
-      <p>{message}</p>
-      <Link to="/" className="button button-primary">
-        Voltar para a home
-      </Link>
-      <p className="hint">
-        Se você achou que o link estava certo, peça ao organizador um novo convite.
-      </p>
+    <main className="stage-night">
+      <div className="stage-inner">
+        <div className="stage-center">
+          <div className="stage-hero-mark">
+            <BrandMark size={52} />
+          </div>
+          <p className="stage-kicker">CamParty</p>
+          <h1 className="stage-title stage-title-center">{title}</h1>
+          <p className="stage-subtitle stage-subtitle-center">{message}</p>
+          <div className="stage-panel">
+            <Link to="/" className="button button-primary">
+              <ArrowLeftIcon size={18} />
+              Voltar para a home
+            </Link>
+            <p className="hint" style={{ marginBottom: 0, textAlign: "center" }}>
+              Se você achou que o link estava certo, peça ao organizador um novo convite.
+            </p>
+          </div>
+        </div>
+      </div>
     </main>
   );
 }
@@ -63,10 +77,10 @@ function useToast(): { toast: string | null; showToast: (message: string) => voi
 }
 
 /**
- * Vista do membro (E6): álbum tipo perfil do Instagram — header ao vivo
- * (stats), destaques por fotógrafo ("Meu rolo" primeiro), toggle
- * Grade/Feed, câmera ao vivo com preset no preview + upload da galeria.
- * Um único listener (E4) alimenta tudo; a fila honesta segue visível.
+ * Vista do membro (E6): álbum tipo perfil do Instagram inspirado no
+ * flashei — top bar CamParty, header com anel + stats ao vivo, ações
+ * Câmera/Galeria, fila de filme compacta, destaques por fotógrafo
+ * ("Todas" + "Meu rolo" primeiro), abas Grade/Feed edge-to-edge.
  */
 function EventMemberView({ event }: { event: EventSummary }) {
   const { state: authState } = useAuth();
@@ -82,6 +96,7 @@ function EventMemberView({ event }: { event: EventSummary }) {
   const [presetId, setPresetId] = useState<PresetId>(DEFAULT_PRESET_ID);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [activeHighlightKey, setActiveHighlightKey] = useState<string | null>(null);
+  const [rejections, setRejections] = useState<EnqueueResult["rejected"]>([]);
   const { toast, showToast } = useToast();
 
   const myUid = user?.uid ?? null;
@@ -144,48 +159,53 @@ function EventMemberView({ event }: { event: EventSummary }) {
       return;
     }
     void enqueue([file], { ...enqueueMeta, source: "camera", presetId });
-    showToast("📸 Guardada! Subindo para a festa…");
+    showToast("Clique! Guardada no filme.");
   };
 
   const activeHighlight = highlights.find((highlight) => highlight.key === activeHighlightKey);
   const emptyHint =
     activeHighlightKey === MY_ROLL_KEY
-      ? "Suas fotos prontas aparecem aqui — tire a primeira! 📷"
+      ? "Suas fotos prontas aparecem aqui — tire a primeira!"
       : activeHighlight
         ? `Ainda sem fotos prontas de ${activeHighlight.label}.`
         : undefined;
 
   return (
-    <main className="container">
+    <main className="album-shell">
+      <div className="album-topbar">
+        <Link to="/" className="brand-lockup">
+          <BrandMark size={26} />
+          <span>CamParty</span>
+        </Link>
+        <Link to="/" className="button-ghost">
+          <ArrowLeftIcon size={16} />
+          <span>Início</span>
+        </Link>
+      </div>
+
       <EventHeader event={liveEvent} />
 
       <div className="action-bar">
         <button
           type="button"
           className="button button-primary camera-button"
-          onClick={() => setCameraOpen((open) => !open)}
+          onClick={() => setCameraOpen(true)}
         >
-          📷 {cameraOpen ? "Fechar câmera" : "Tirar foto"}
+          <CameraIcon size={18} />
+          <span>Tirar foto</span>
         </button>
-        <ViewToggle value={viewMode} onChange={changeViewMode} />
+        {enqueueMeta && (
+          <GalleryUploadButton
+            meta={enqueueMeta}
+            presetId={presetId}
+            enqueue={enqueue}
+            onRejected={setRejections}
+          />
+        )}
       </div>
 
-      {cameraOpen && enqueueMeta && (
-        <LiveCamera
-          presetId={presetId}
-          onPresetChange={setPresetId}
-          onCapture={captureWithCamera}
-          onClose={() => setCameraOpen(false)}
-        />
-      )}
-
       {enqueueMeta && (
-        <UploadPanel
-          meta={enqueueMeta}
-          presetId={presetId}
-          onPresetChange={setPresetId}
-          enqueue={enqueue}
-        />
+        <UploadPanel presetId={presetId} onPresetChange={setPresetId} rejections={rejections} />
       )}
 
       <QueueStatusWidget
@@ -212,28 +232,35 @@ function EventMemberView({ event }: { event: EventSummary }) {
         highlights={highlights}
         activeKey={activeHighlightKey}
         onSelect={onSelectHighlight}
+        onClear={() => setActiveHighlightKey(null)}
       />
+
+      <ViewToggle value={viewMode} onChange={changeViewMode} />
 
       <section className="feed-section" aria-label="Fotos do evento">
         {activeHighlight && (
-          <h2 className="feed-filter-title">
-            {activeHighlight.label}
+          <div className="feed-filter-bar">
+            <h2 className="feed-filter-title">{activeHighlight.label}</h2>
             <button
               type="button"
               className="button-ghost"
               onClick={() => setActiveHighlightKey(null)}
             >
-              ver todas
+              Ver todas
             </button>
-          </h2>
+          </div>
         )}
         {feedError && (
-          <p role="alert" className="error">
+          <p role="alert" className="error" style={{ padding: "0 var(--album-pad)" }}>
             {feedError}
           </p>
         )}
         {albumPhotos === null ? (
-          <p className="hint">Carregando fotos…</p>
+          <div className="photo-grid" role="status" aria-label="Carregando fotos">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={`skeleton-${index.toString()}`} className="photo-tile shimmer" />
+            ))}
+          </div>
         ) : viewMode === "grid" ? (
           <PhotoGrid photos={albumPhotos} emptyHint={emptyHint} reprocess={albumReprocess} />
         ) : (
@@ -241,15 +268,27 @@ function EventMemberView({ event }: { event: EventSummary }) {
         )}
       </section>
 
+      {cameraOpen && enqueueMeta && (
+        <LiveCamera
+          eventName={liveEvent.name}
+          authorName={enqueueMeta.authorName}
+          presetId={presetId}
+          onPresetChange={setPresetId}
+          onCapture={captureWithCamera}
+          onClose={() => setCameraOpen(false)}
+        />
+      )}
+
       {toast && (
         <div className="toast" role="status">
-          {toast}
+          <SparkleIcon size={14} />
+          <span>{toast}</span>
         </div>
       )}
 
-      <p>
-        <Link to="/">← Voltar para a home</Link>
-      </p>
+      <div className="album-body">
+        <PrivacyLink />
+      </div>
     </main>
   );
 }
@@ -280,68 +319,124 @@ export function EventPage() {
       );
     case "loading":
       return (
-        <main className="container">
-          <h1>CamParty</h1>
-          <p>Carregando…</p>
-          {authError && (
-            <p role="alert" className="error">
-              {authError}
-            </p>
-          )}
+        <main className="stage-night">
+          <div className="stage-inner">
+            <div className="stage-center">
+              <div className="stage-hero-mark">
+                <BrandMark size={52} />
+              </div>
+              <p className="stage-kicker">CamParty</p>
+              <p className="hint" style={{ textAlign: "center" }}>
+                Carregando…
+              </p>
+              {authError && (
+                <p role="alert" className="error">
+                  {authError}
+                </p>
+              )}
+            </div>
+          </div>
         </main>
       );
     case "error":
       return (
-        <main className="container">
-          <h1>CamParty</h1>
-          <p role="alert" className="error">
-            Não foi possível carregar a festa agora.
-          </p>
-          <button type="button" className="button" onClick={retry}>
-            Tentar de novo
-          </button>
-          <p>
-            <Link to="/">← Voltar para a home</Link>
-          </p>
+        <main className="stage-night">
+          <div className="stage-inner">
+            <div className="stage-center">
+              <div className="stage-hero-mark">
+                <BrandMark size={52} />
+              </div>
+              <p className="stage-kicker">CamParty</p>
+              <h1 className="stage-title stage-title-center">Algo deu errado</h1>
+              <div className="stage-panel">
+                <p role="alert" className="error" style={{ marginTop: 0 }}>
+                  Não foi possível carregar a festa agora.
+                </p>
+                <button type="button" className="button button-primary" onClick={retry}>
+                  Tentar de novo
+                </button>
+              </div>
+              <Link to="/" className="stage-back-link">
+                <ArrowLeftIcon size={16} />
+                Voltar para a home
+              </Link>
+            </div>
+          </div>
         </main>
       );
     case "login-required":
       return (
-        <main className="container">
-          <header className="event-header">
-            <p className="event-kicker">Você foi convidado(a) para</p>
-            <h1>{view.event.name}</h1>
-          </header>
-          <LoginCard subheading="Entre para ver e mandar fotos da festa." />
-          <PrivacyLink />
+        <main className="stage-night">
+          <div className="stage-inner">
+            <div className="stage-center">
+              <div className="stage-hero-mark">
+                <BrandMark size={64} />
+              </div>
+              <p className="stage-kicker">Você foi convidado(a) para</p>
+              <h1 className="stage-title stage-title-center">{view.event.name}</h1>
+
+              <ul className="stage-perks" aria-label="Como funciona">
+                <li>
+                  <CameraIcon size={16} />
+                  Câmera ao vivo e fotos da galeria
+                </li>
+                <li>
+                  <FilmIcon size={16} />
+                  Filtros de filme em tempo real
+                </li>
+                <li>
+                  <SparkleIcon size={15} />
+                  As fotos aparecem no álbum na hora
+                </li>
+              </ul>
+
+              <div className="stage-panel" style={{ marginTop: 0 }}>
+                <LoginCard nameFirst />
+              </div>
+            </div>
+            <PrivacyLink />
+          </div>
         </main>
       );
     case "joining":
       return (
-        <main className="container">
-          <header className="event-header">
-            <p className="event-kicker">Entrando na festa</p>
-            <h1>{view.event.name}</h1>
-          </header>
-          <p className="hint">Só um instante…</p>
+        <main className="stage-night">
+          <div className="stage-inner">
+            <div className="stage-center">
+              <div className="stage-hero-mark">
+                <BrandMark size={56} />
+              </div>
+              <p className="stage-kicker">Entrando na festa</p>
+              <h1 className="stage-title stage-title-center">{view.event.name}</h1>
+              <p className="stage-subtitle stage-subtitle-center">Só um instante…</p>
+            </div>
+          </div>
         </main>
       );
     case "join-failed":
       return (
-        <main className="container">
-          <header className="event-header">
-            <p className="event-kicker">Você foi convidado(a) para</p>
-            <h1>{view.event.name}</h1>
-          </header>
-          <p role="alert" className="error">
-            Não foi possível entrar na festa agora.
-          </p>
-          <button type="button" className="button" onClick={retry}>
-            Tentar de novo
-          </button>
-          <p>
-            <Link to="/">← Voltar para a home</Link>
-          </p>
+        <main className="stage-night">
+          <div className="stage-inner">
+            <div className="stage-center">
+              <div className="stage-hero-mark">
+                <BrandMark size={52} />
+              </div>
+              <p className="stage-kicker">Você foi convidado(a) para</p>
+              <h1 className="stage-title stage-title-center">{view.event.name}</h1>
+              <div className="stage-panel">
+                <p role="alert" className="error" style={{ marginTop: 0 }}>
+                  Não foi possível entrar na festa agora.
+                </p>
+                <button type="button" className="button button-primary" onClick={retry}>
+                  Tentar de novo
+                </button>
+              </div>
+              <Link to="/" className="stage-back-link">
+                <ArrowLeftIcon size={16} />
+                Voltar para a home
+              </Link>
+            </div>
+          </div>
         </main>
       );
     case "member":

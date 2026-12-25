@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useDownloadUrl } from "../feed/useDownloadUrl";
 import { e4log } from "../upload/e4log";
+import { WarningIcon } from "./Icons";
 
 const loggedTiles = new Set<string>();
 
@@ -45,14 +46,15 @@ export function FeedImage({
         role="img"
         aria-label="Foto indisponível"
       >
-        ⚠️
+        <WarningIcon size={20} />
+        <span>Indisponível</span>
       </div>
     );
   }
   if (url === null) {
     return (
       <div
-        className={variant === "card" ? "card-placeholder" : "tile-placeholder"}
+        className={`${variant === "card" ? "card-placeholder" : "tile-placeholder"} shimmer`}
         role="img"
         aria-label="Carregando foto"
       />

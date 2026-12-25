@@ -2,27 +2,24 @@ import { type ChangeEvent, useState } from "react";
 import type { PresetId } from "../presets";
 import { ACCEPT_ATTR } from "../upload/paths";
 import type { EnqueueMeta, EnqueueResult } from "../upload/uploadQueue";
+import { GalleryIcon } from "./Icons";
 import { PresetPicker } from "./PresetPicker";
 
 /**
- * Entrada de fotos da galeria (E4/E6) — input multiple com HEIC nativo no
- * accept (o iPhone entrega o original sem transcode, AGENTS.md §4). O
- * preset escolhido vale para as próximas fotos (mesma escolha da câmera);
- * tudo entra na mesma fila.
+ * Botão de entrada da galeria (E4/E6) — input multiple com HEIC nativo no
+ * accept (o iPhone entrega o original sem transcode, AGENTS.md §4).
  */
-export function UploadPanel({
+export function GalleryUploadButton({
   meta,
   presetId,
-  onPresetChange,
   enqueue,
+  onRejected,
 }: {
   meta: EnqueueMeta;
   presetId: PresetId;
-  onPresetChange: (preset: PresetId) => void;
   enqueue: (files: readonly File[], meta: EnqueueMeta) => Promise<EnqueueResult>;
+  onRejected: (rejected: EnqueueResult["rejected"]) => void;
 }) {
-  const [rejections, setRejections] = useState<EnqueueResult["rejected"]>([]);
-
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     event.target.value = ""; // permite re-escolher o mesmo arquivo
@@ -30,14 +27,15 @@ export function UploadPanel({
       return;
     }
     void enqueue(files, { ...meta, presetId, source: "gallery" }).then((result) =>
-      setRejections(result.rejected),
+      onRejected(result.rejected),
     );
   };
 
   return (
-    <section className="upload-panel">
-      <label className="upload-label button button-primary">
-        🖼️ Adicionar fotos da galeria
+    <div className="upload-inline-form">
+      <label className="upload-label button button-subtle">
+        <GalleryIcon size={18} />
+        <span>Galeria</span>
         <input
           type="file"
           multiple
@@ -46,11 +44,32 @@ export function UploadPanel({
           onChange={onChange}
         />
       </label>
-      <div className="upload-preset">
-        <p className="upload-preset-title hint">Filtro das próximas fotos</p>
-        <PresetPicker value={presetId} onChange={onPresetChange} compact />
+    </div>
+  );
+}
+
+/**
+ * Seletor compacto de filtro para próximas fotos (câmera e galeria) +
+ * lista de rejeições da última escolha de arquivos.
+ */
+export function UploadPanel({
+  presetId,
+  onPresetChange,
+  rejections,
+}: {
+  presetId: PresetId;
+  onPresetChange: (preset: PresetId) => void;
+  rejections: EnqueueResult["rejected"];
+}) {
+  const [dismissed] = useState(false);
+
+  return (
+    <div className="upload-meta-row">
+      <div className="upload-preset-inline">
+        <span className="upload-preset-label">Filme</span>
+        <PresetPicker value={presetId} onChange={onPresetChange} variant="light" />
       </div>
-      {rejections.length > 0 && (
+      {!dismissed && rejections.length > 0 && (
         <ul className="upload-rejections" role="alert">
           {rejections.map((rejection) => (
             <li key={rejection.fileName} className="error">
@@ -59,7 +78,6 @@ export function UploadPanel({
           ))}
         </ul>
       )}
-      <p className="hint">HEIC do iPhone entra sem conversão · máximo de 25 MB por foto.</p>
-    </section>
+    </div>
   );
 }
