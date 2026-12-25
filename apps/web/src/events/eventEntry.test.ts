@@ -66,6 +66,15 @@ describe("deriveEventView — decisões de estado da entrada por link", () => {
       expect(view.event).toEqual(EVENT);
     }
   });
+
+  it("festa soft-deletada comporta-se como não encontrada (mesmo logado membro)", () => {
+    const deleted: EventLookup = {
+      status: "found",
+      event: { ...EVENT, deletedAt: Date.UTC(2026, 11, 25) },
+    };
+    expect(deriveEventView(deleted, "signed-in", "member")).toEqual({ view: "not-found" });
+    expect(deriveEventView(deleted, "signed-out", "unknown")).toEqual({ view: "not-found" });
+  });
 });
 
 describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
@@ -74,6 +83,7 @@ describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
       eventSummaryFromDoc("festa-beta-x7k2", {
         name: "Casamento da Julia",
         description: "  Nossa festa\r\ncom amor  ",
+        deletedAt: { toMillis: () => Date.UTC(2026, 11, 25) },
         photoCount: 12,
         photographerCount: 5,
         eventDate: { toMillis: () => Date.UTC(2027, 0, 8) },
@@ -82,6 +92,7 @@ describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
       eventId: "festa-beta-x7k2",
       name: "Casamento da Julia",
       description: "Nossa festa\ncom amor",
+      deletedAt: Date.UTC(2026, 11, 25),
       photoCount: 12,
       photographerCount: 5,
       eventDate: Date.UTC(2027, 0, 8),
@@ -93,6 +104,7 @@ describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
       eventId: "x-k1a2",
       name: "X",
       description: null,
+      deletedAt: null,
       photoCount: 0,
       photographerCount: 0,
       eventDate: null,
@@ -104,6 +116,7 @@ describe("eventSummaryFromDoc — mapeia o doc com defaults defensivos", () => {
       eventId: "x-k1a2",
       name: "Festa",
       description: null,
+      deletedAt: null,
       photoCount: 0,
       photographerCount: 0,
       eventDate: null,

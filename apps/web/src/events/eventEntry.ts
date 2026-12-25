@@ -15,6 +15,8 @@ export interface EventSummary {
   name: string;
   /** Bio opcional exibida no header do álbum; ausente/null em eventos antigos. */
   description?: string | null;
+  /** Soft delete: timestamp em ms quando excluído pelo admin; null/ausente = vivo. */
+  deletedAt?: number | null;
   photoCount: number;
   photographerCount: number;
   /** Epoch ms — null quando o evento não tem data (campo opcional, Q8). */
@@ -112,6 +114,7 @@ export function eventSummaryFromDoc(eventId: string, data: Record<string, unknow
     eventId,
     name: name.length > 0 ? name : "Festa",
     description: toDescription(data.description),
+    deletedAt: toMillis(data.deletedAt),
     photoCount: toCount(data.photoCount),
     photographerCount: toCount(data.photographerCount),
     eventDate: toMillis(data.eventDate),
@@ -138,6 +141,11 @@ export function deriveEventView(
     case "not-found":
       return { view: "not-found" };
     case "found": {
+      // Soft delete: festa excluída pelo admin comporta-se como inexistente
+      // para todo mundo (o doc continua existindo — o slug segue reservado).
+      if (lookup.event.deletedAt != null) {
+        return { view: "not-found" };
+      }
       if (auth === "loading") {
         return { view: "loading" };
       }

@@ -133,6 +133,21 @@ export function eventCoreData(
   };
 }
 
+/** Dados editáveis de um evento existente (nome + bio). O slug/link NUNCA muda. */
+export interface EventUpdateData {
+  name: string;
+  description: string | null;
+}
+
+/**
+ * Monta o payload da edição no /admin: só `name` e `description` — nenhum
+ * campo de slug/link entra aqui por construção (o link é o doc id).
+ */
+export function eventUpdateData(name: string, description: string | null): EventUpdateData {
+  const normalized = description?.trim();
+  return { name, description: normalized ? normalized : null };
+}
+
 /**
  * Link do convite — origin-relativo (AGENTS.md §4): o link gerado na UI
  * aponta para o ambiente onde ela mesma roda.

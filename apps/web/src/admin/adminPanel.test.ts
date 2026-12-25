@@ -6,6 +6,7 @@ import {
   createEventWithUniqueSlug,
   deriveAdminView,
   eventCoreData,
+  eventUpdateData,
   formatEventDate,
   hasAdminClaim,
   inviteLink,
@@ -117,6 +118,19 @@ describe("eventCoreData — doc events/{slug} no create (§3.1)", () => {
   });
 });
 
+describe("eventUpdateData — payload da edição (nome/bio, nunca o link)", () => {
+  it("monta só name + description (sem slug/link)", () => {
+    const data = eventUpdateData("Festa Renomeada", "  Nova bio  ");
+    expect(data).toEqual({ name: "Festa Renomeada", description: "Nova bio" });
+    expect(Object.keys(data).sort()).toEqual(["description", "name"]);
+  });
+
+  it("descrição vazia vira null (a camada de escrita remove o campo)", () => {
+    expect(eventUpdateData("Festa", "   ")).toEqual({ name: "Festa", description: null });
+    expect(eventUpdateData("Festa", null)).toEqual({ name: "Festa", description: null });
+  });
+});
+
 describe("inviteLink — origin-relativo", () => {
   it("origin de staging gera link de staging; produção, de produção", () => {
     expect(inviteLink("https://camparty-staging.web.app", "festa-k3x9")).toBe(
@@ -179,6 +193,7 @@ describe("adminEventFromDoc — mapeia o doc para a listagem", () => {
       adminEventFromDoc("festa-beta-9x2k", {
         name: "Festa Beta",
         description: "Nossa festa",
+        deletedAt: { toMillis: () => Date.UTC(2026, 11, 26) },
         photoCount: 12,
         photographerCount: 5,
         eventDate: { toMillis: () => Date.UTC(2027, 0, 8) },
@@ -188,6 +203,7 @@ describe("adminEventFromDoc — mapeia o doc para a listagem", () => {
       eventId: "festa-beta-9x2k",
       name: "Festa Beta",
       description: "Nossa festa",
+      deletedAt: Date.UTC(2026, 11, 26),
       photoCount: 12,
       photographerCount: 5,
       eventDate: Date.UTC(2027, 0, 8),
@@ -200,6 +216,7 @@ describe("adminEventFromDoc — mapeia o doc para a listagem", () => {
       eventId: "x-k1a2",
       name: "Festa",
       description: null,
+      deletedAt: null,
       photoCount: 0,
       photographerCount: 0,
       eventDate: null,

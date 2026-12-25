@@ -349,6 +349,17 @@ code {
   background: var(--surface-muted);
 }
 
+.button-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+
+.button-danger:hover:not(:disabled) {
+  background: #a51f1f;
+  border-color: #a51f1f;
+}
+
 .button-google {
   background: #ffffff;
   border: 1px solid var(--border-strong);
@@ -1883,6 +1894,20 @@ form button[type="submit"] {
   margin: 0.3rem 0 0;
   font-size: 0.88rem;
   color: var(--ink-secondary);
+}
+
+.event-card-description {
+  margin: 0.35rem 0 0;
+  font-size: 0.88rem;
+  color: var(--ink-secondary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.event-edit-form {
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 0.7rem;
 }
 
 .event-card .copy-link {

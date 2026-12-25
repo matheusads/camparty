@@ -4,7 +4,7 @@ import {
   type AdminEvent,
   type AdminEventsState,
   deriveAdminView,
-  formatEventDate,
+  eventUpdateData,
   inviteLink,
   MAX_EVENT_DESCRIPTION_LENGTH,
   MAX_EVENT_NAME_LENGTH,
@@ -14,10 +14,12 @@ import {
   whatsappShareUrl,
 } from "../admin/adminPanel";
 import { createEvent } from "../admin/createEvent";
+import { softDeleteEvent, updateEventDetails } from "../admin/updateEvent";
 import { useAdminAccess } from "../admin/useAdminAccess";
 import { useAdminEvents } from "../admin/useAdminEvents";
 import { useAuth } from "../auth/AuthContext";
 import { BrandMark } from "../components/BrandMark";
+import { EventCard } from "../components/EventCard";
 import { ArrowLeftIcon } from "../components/Icons";
 import { LoginCard } from "../components/LoginCard";
 import { copyToClipboard } from "../lib/clipboard";
@@ -52,22 +54,180 @@ function CopyLinkButton({ link }: { link: string }) {
   );
 }
 
-/** Card de um evento na listagem: stats + link + copiar + WhatsApp. */
-function EventCard({ event, origin }: { event: AdminEvent; origin: string }) {
+/**
+ * Card de um evento no painel admin: card compartilhado + ações do admin —
+ * copiar, WhatsApp, **editar nome/bio** (o link/slug nunca muda) e
+ * **excluir (soft delete)** com confirmação explícita.
+ */
+function AdminEventCard({
+  event,
+  origin,
+  onChanged,
+}: {
+  event: AdminEvent;
+  origin: string;
+  onChanged: () => void;
+}) {
   const link = inviteLink(origin, event.eventId);
   const shareUrl = whatsappShareUrl(whatsappMessage(event.name, link));
 
+  const [editing, setEditing] = useState(false);
+  const [draftName, setDraftName] = useState(event.name);
+  const [draftDescription, setDraftDescription] = useState(event.description ?? "");
+  const [editError, setEditError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const startEdit = () => {
+    setDraftName(event.name);
+    setDraftDescription(event.description ?? "");
+    setEditError(null);
+    setConfirmingDelete(false);
+    setEditing(true);
+  };
+
+  const submitEdit = (formEvent: FormEvent<HTMLFormElement>) => {
+    formEvent.preventDefault();
+    if (saving) {
+      return;
+    }
+    const nameValidation = validateEventName(draftName);
+    if (!nameValidation.ok) {
+      setEditError(nameValidation.error);
+      return;
+    }
+    const descriptionValidation = validateEventDescription(draftDescription);
+    if (!descriptionValidation.ok) {
+      setEditError(descriptionValidation.error);
+      return;
+    }
+    setEditError(null);
+    setSaving(true);
+    updateEventDetails(
+      event.eventId,
+      eventUpdateData(nameValidation.value, descriptionValidation.value),
+    )
+      .then(() => {
+        setEditing(false);
+        onChanged();
+      })
+      .catch(() => {
+        setEditError("Não foi possível salvar agora. Tente de novo.");
+      })
+      .finally(() => setSaving(false));
+  };
+
+  const confirmDelete = () => {
+    if (deleting) {
+      return;
+    }
+    setDeleting(true);
+    setActionError(null);
+    softDeleteEvent(event.eventId)
+      .then(() => onChanged())
+      .catch(() => {
+        setActionError("Não foi possível excluir agora. Tente de novo.");
+        setDeleting(false);
+      });
+  };
+
+  if (editing) {
+    return (
+      <EventCard event={event} origin={origin}>
+        <form className="event-edit-form" onSubmit={submitEdit} noValidate>
+          <label htmlFor={`edit-name-${event.eventId}`}>
+            Nome da festa
+            <input
+              id={`edit-name-${event.eventId}`}
+              name="edit-name"
+              type="text"
+              autoComplete="off"
+              value={draftName}
+              maxLength={MAX_EVENT_NAME_LENGTH}
+              onChange={(e) => setDraftName(e.target.value)}
+            />
+          </label>
+          <label htmlFor={`edit-description-${event.eventId}`}>
+            Descrição <span className="hint">(opcional)</span>
+            <textarea
+              id={`edit-description-${event.eventId}`}
+              name="edit-description"
+              rows={2}
+              autoComplete="off"
+              value={draftDescription}
+              maxLength={MAX_EVENT_DESCRIPTION_LENGTH}
+              onChange={(e) => setDraftDescription(e.target.value)}
+              aria-describedby={`edit-description-hint-${event.eventId}`}
+            />
+          </label>
+          <p id={`edit-description-hint-${event.eventId}`} className="field-hint hint">
+            O link da festa não muda — só o nome e a bio no topo do álbum.
+          </p>
+          {editError && (
+            <p role="alert" className="error">
+              {editError}
+            </p>
+          )}
+          <div className="button-row">
+            <button type="submit" className="button button-primary" disabled={saving}>
+              {saving ? "Salvando…" : "Salvar"}
+            </button>
+            <button
+              type="button"
+              className="button button-subtle"
+              disabled={saving}
+              onClick={() => setEditing(false)}
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </EventCard>
+    );
+  }
+
+  if (confirmingDelete) {
+    return (
+      <EventCard event={event} origin={origin}>
+        <p role="alert" className="error">
+          Excluir “{event.name}”?
+        </p>
+        <p className="hint">
+          A festa some do app e o link deixa de abrir o álbum. As fotos continuam guardadas (soft
+          delete) e o endereço fica reservado para sempre.
+        </p>
+        <div className="button-row">
+          <button
+            type="button"
+            className="button button-danger"
+            disabled={deleting}
+            onClick={confirmDelete}
+          >
+            {deleting ? "Excluindo…" : "Excluir festa"}
+          </button>
+          <button
+            type="button"
+            className="button button-subtle"
+            disabled={deleting}
+            onClick={() => setConfirmingDelete(false)}
+          >
+            Cancelar
+          </button>
+        </div>
+        {actionError && (
+          <p role="alert" className="error">
+            {actionError}
+          </p>
+        )}
+      </EventCard>
+    );
+  }
+
   return (
-    <article className="event-card">
-      <header className="event-card-header">
-        <h3>{event.name}</h3>
-        <p className="hint">criado em {formatEventDate(event.createdAtMs)}</p>
-      </header>
-      <p className="stats">
-        {event.photoCount} {event.photoCount === 1 ? "foto" : "fotos"} · {event.photographerCount}{" "}
-        {event.photographerCount === 1 ? "fotógrafo" : "fotógrafos"}
-      </p>
-      <p className="copy-link">{link}</p>
+    <EventCard event={event} origin={origin}>
       <div className="button-row">
         <CopyLinkButton link={link} />
         <a
@@ -78,8 +238,34 @@ function EventCard({ event, origin }: { event: AdminEvent; origin: string }) {
         >
           Mandar no WhatsApp
         </a>
+        <button
+          type="button"
+          className="button button-subtle"
+          onClick={() => {
+            setActionError(null);
+            startEdit();
+          }}
+        >
+          Editar
+        </button>
+        <button
+          type="button"
+          className="button button-subtle"
+          onClick={() => {
+            setActionError(null);
+            setEditing(false);
+            setConfirmingDelete(true);
+          }}
+        >
+          Excluir
+        </button>
       </div>
-    </article>
+      {actionError && (
+        <p role="alert" className="error">
+          {actionError}
+        </p>
+      )}
+    </EventCard>
   );
 }
 
@@ -257,7 +443,7 @@ function EventsList({
       return (
         <>
           {state.events.map((event) => (
-            <EventCard key={event.eventId} event={event} origin={origin} />
+            <AdminEventCard key={event.eventId} event={event} origin={origin} onChanged={onRetry} />
           ))}
         </>
       );

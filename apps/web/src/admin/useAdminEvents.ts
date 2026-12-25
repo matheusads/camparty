@@ -30,7 +30,11 @@ export function useAdminEvents(): UseAdminEventsResult {
         }
         setState({
           status: "ready",
-          events: snap.docs.map((d) => adminEventFromDoc(d.id, d.data())),
+          // Soft delete: festa excluída pelo admin some da listagem (o doc
+          // continua existindo — o slug/link segue reservado para sempre).
+          events: snap.docs
+            .map((d) => adminEventFromDoc(d.id, d.data()))
+            .filter((event) => event.deletedAt == null),
         });
       })
       .catch(() => {
