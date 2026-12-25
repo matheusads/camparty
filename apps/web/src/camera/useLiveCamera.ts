@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { drawPolaroidCapture, type PolaroidPan } from "./polaroid";
 import { drawTextSticker } from "./textSticker";
 
 /**
@@ -50,12 +51,16 @@ export interface CaptureStickerOptions {
   centerXFraction?: number;
   /** Centro do sticker como fração da altura; ausente = base a 6%. */
   centerYFraction?: number;
+  /** Moldura polaroid: recorta a foto com este pan (centro em frações). */
+  polaroid?: PolaroidPan;
 }
 
 export interface LiveCamera {
   status: CameraStatus;
   error: string | null;
   facing: CameraFacing;
+  /** Stream ativo (para um segundo <video> espelhar a mesma fonte). */
+  stream: MediaStream | null;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   start: () => void;
   stop: () => void;
@@ -69,6 +74,7 @@ export function useLiveCamera(): LiveCamera {
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<CameraStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [stream, setStream] = useState<MediaStream | null>(null);
   const [facing, setFacing] = useState<CameraFacing>("environment");
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -107,6 +113,7 @@ export function useLiveCamera(): LiveCamera {
           return;
         }
         streamRef.current = stream;
+        setStream(stream);
         const video = videoRef.current;
         if (video) {
           video.srcObject = stream;
@@ -129,6 +136,7 @@ export function useLiveCamera(): LiveCamera {
         }
       }
       streamRef.current = null;
+      setStream(null);
       const video = videoRef.current;
       if (video) {
         video.srcObject = null;
@@ -167,7 +175,23 @@ export function useLiveCamera(): LiveCamera {
     // Texto livre (efeito tipo sticker): desenhado no canvas da captura —
     // vira parte da cena e o preset do servidor tinge junto. Custo de
     // cliente ~zero (um fillText); sem tocar no contrato da foto.
-    if (sticker?.text) {
+    if (sticker?.polaroid) {
+      // Moldura polaroid: redesenha o canvas inteiro (recorte + moldura);
+      // o texto vira a legenda manuscrita da base, não o sticker flutuante.
+      const drawn = drawPolaroidCapture(context, video, {
+        pan: sticker.polaroid,
+        caption: sticker.text
+          ? {
+              text: sticker.text,
+              color: sticker.color ?? "#14172b",
+              sizePercent: sticker.sizePercent ?? 5.5,
+            }
+          : undefined,
+      });
+      if (!drawn) {
+        return null;
+      }
+    } else if (sticker?.text) {
       drawTextSticker(context, {
         text: sticker.text,
         color: sticker.color ?? "#ffffff",
@@ -186,5 +210,5 @@ export function useLiveCamera(): LiveCamera {
     return new File([blob], `foto-camera-${stamp}.jpg`, { type: "image/jpeg" });
   }, []);
 
-  return { status, error, facing, videoRef, start, stop, flip, capture };
+  return { status, error, facing, stream, videoRef, start, stop, flip, capture };
 }

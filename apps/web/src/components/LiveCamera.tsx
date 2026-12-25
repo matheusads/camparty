@@ -1,5 +1,11 @@
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import {
+  POLAROID_CENTER_PAN,
+  type PolaroidPan,
+  polaroidPanFromDrag,
+  polaroidVisibleFraction,
+} from "../camera/polaroid";
+import {
   DEFAULT_STICKER_COLOR,
   MAX_STICKER_TEXT_LENGTH,
   normalizeStickerText,
@@ -51,6 +57,33 @@ export function LiveCamera({
   const draggingSticker = useRef(false);
   const normalizedStickerText = normalizeStickerText(stickerText);
 
+  // Moldura polaroid (fixa na tela): a foto dentro dela é arrastável para
+  // enquadrar; captura desenha o canvas polaroid com legenda na base.
+  const [polaroidOn, setPolaroidOn] = useState(false);
+  const [polaroidPan, setPolaroidPan] = useState<PolaroidPan>(POLAROID_CENTER_PAN);
+  const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
+  const polaroidVideoRef = useRef<HTMLVideoElement | null>(null);
+  const polaroidWindowRef = useRef<HTMLDivElement | null>(null);
+  const polaroidDrag = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startPan: PolaroidPan;
+  } | null>(null);
+
+  // O <video> da moldura espelha o mesmo stream do visor principal.
+  const cameraStream = camera.stream;
+  useEffect(() => {
+    if (!polaroidOn) {
+      return;
+    }
+    const element = polaroidVideoRef.current;
+    if (element && cameraStream) {
+      element.srcObject = cameraStream;
+      void element.play().catch(() => {});
+    }
+  }, [cameraStream, polaroidOn]);
+
   // Montar o painel É a intenção de ligar (botão "Tirar foto"); o unmount
   // desliga o stream (cleanup do hook).
   useEffect(() => {
@@ -73,15 +106,78 @@ export function LiveCamera({
   };
 
   const shoot = async () => {
+    // Na base branca da polaroid, texto branco sumiria — a legenda usa
+    // tinta escura quando a cor escolhida é o branco do sticker.
+    const captionColor = stickerColor === "#ffffff" ? "#14172b" : stickerColor;
     const file = await camera.capture({
       text: normalizedStickerText,
-      color: stickerColor,
+      color: polaroidOn ? captionColor : stickerColor,
       sizePercent: stickerSize,
       centerXFraction: stickerPos?.x,
       centerYFraction: stickerPos?.y,
+      polaroid: polaroidOn ? polaroidPan : undefined,
     });
     if (file) {
       onCapture(file);
+    }
+  };
+
+  const togglePolaroid = () => {
+    setPolaroidOn((on) => {
+      if (!on) {
+        setPolaroidPan(POLAROID_CENTER_PAN);
+      }
+      return !on;
+    });
+  };
+
+  // Arraste dentro da janela fixa da moldura: move a FOTO (pan), a moldura
+  // não sai do lugar. Mesma matemática do recorte da captura.
+  const onPolaroidPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // captura indisponível — move/up no próprio elemento ainda chegam
+    }
+    polaroidDrag.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startPan: polaroidPan,
+    };
+  };
+
+  const onPolaroidPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = polaroidDrag.current;
+    const windowElement = polaroidWindowRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || windowElement === null) {
+      return;
+    }
+    const rect = windowElement.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      return;
+    }
+    const visible =
+      videoSize !== null
+        ? polaroidVisibleFraction(videoSize.width, videoSize.height)
+        : { w: 1, h: 1 };
+    setPolaroidPan(
+      polaroidPanFromDrag({
+        startPan: drag.startPan,
+        deltaXPx: event.clientX - drag.startX,
+        deltaYPx: event.clientY - drag.startY,
+        frameWidthPx: rect.width,
+        frameHeightPx: rect.height,
+        visibleFractionW: visible.w,
+        visibleFractionH: visible.h,
+      }),
+    );
+  };
+
+  const endPolaroidDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (polaroidDrag.current?.pointerId === event.pointerId) {
+      polaroidDrag.current = null;
     }
   };
 
@@ -141,6 +237,16 @@ export function LiveCamera({
             <button
               type="button"
               className="camera-side-icon camera-text-toggle"
+              onClick={togglePolaroid}
+              aria-pressed={polaroidOn}
+              aria-label="Moldura polaroid"
+              style={{ width: 44, height: 44 }}
+            >
+              <span className="camera-polaroid-icon" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="camera-side-icon camera-text-toggle"
               onClick={() => setStickerOpen((open) => !open)}
               aria-expanded={stickerOpen}
               aria-label="Texto na foto"
@@ -170,18 +276,57 @@ export function LiveCamera({
           <div className="camera-frame">
             <video
               ref={camera.videoRef}
-              className="camera-video"
+              className={`camera-video${polaroidOn ? " is-behind-polaroid" : ""}`}
               style={{ filter: presetCss(presetId) }}
               muted
               autoPlay
               playsInline
+              onLoadedMetadata={(event) =>
+                setVideoSize({
+                  width: event.currentTarget.videoWidth,
+                  height: event.currentTarget.videoHeight,
+                })
+              }
             />
+
+            {polaroidOn && (
+              <div
+                className="camera-polaroid"
+                onPointerDown={onPolaroidPointerDown}
+                onPointerMove={onPolaroidPointerMove}
+                onPointerUp={endPolaroidDrag}
+                onPointerCancel={endPolaroidDrag}
+              >
+                <div className="camera-polaroid-window" ref={polaroidWindowRef}>
+                  <video
+                    ref={polaroidVideoRef}
+                    className="camera-polaroid-video"
+                    style={{
+                      filter: presetCss(presetId),
+                      objectPosition: `${polaroidPan.x * 100}% ${polaroidPan.y * 100}%`,
+                    }}
+                    muted
+                    autoPlay
+                    playsInline
+                  />
+                </div>
+                <div
+                  className="camera-polaroid-caption"
+                  style={{
+                    color: stickerColor === "#ffffff" ? "#14172b" : stickerColor,
+                    fontSize: `${stickerSize}cqw`,
+                  }}
+                >
+                  {normalizedStickerText}
+                </div>
+              </div>
+            )}
 
             <div className="camera-reticle" aria-hidden="true">
               <div className="camera-reticle-bottom" />
             </div>
 
-            {normalizedStickerText && (
+            {normalizedStickerText && !polaroidOn && (
               <div
                 className="camera-text-sticker"
                 title="Arraste para mover o texto"
