@@ -66,6 +66,7 @@ export function FeedImage({
       src={url}
       alt={alt}
       loading="lazy"
+      draggable={false}
       style={filterCss !== undefined ? { filter: filterCss } : undefined}
     />
   );

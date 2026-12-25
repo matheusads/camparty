@@ -1156,6 +1156,20 @@ form button[type="submit"] {
   aspect-ratio: 1 / 1;
   overflow: hidden;
   background: var(--surface-muted);
+  /* Press-and-hold amplia a foto: gesto não pode virar seleção/callout
+     nem brigar com o scroll vertical da página. */
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.photo-tile img {
+  -webkit-user-drag: none;
+}
+
+.photo-tile:focus-visible {
+  outline: 2px solid var(--accent-orange);
+  outline-offset: -2px;
 }
 
 .tile-img,
@@ -1177,6 +1191,87 @@ form button[type="submit"] {
   font-size: 0.68rem;
   text-align: center;
   padding: 0.35rem;
+}
+
+/* Press-and-hold: preview quase em tela cheia (zoom-in ao segurar,
+   zoom-out ao soltar — durações espelhadas em feed/holdZoom.ts). */
+
+.hold-zoom-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: rgba(10, 10, 18, 0.88);
+  backdrop-filter: blur(6px);
+  animation: holdZoomFadeIn 0.18s ease-out;
+}
+
+.hold-zoom-overlay.is-closing {
+  animation: holdZoomFadeOut 0.16s ease-in forwards;
+}
+
+.hold-zoom-media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  animation: holdZoomIn 0.22s cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+
+.hold-zoom-overlay.is-closing .hold-zoom-media {
+  animation: holdZoomOut 0.16s ease-in forwards;
+}
+
+.hold-zoom-caption {
+  margin: 0;
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+@keyframes holdZoomIn {
+  from {
+    transform: scale(0.86);
+    opacity: 0.4;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes holdZoomOut {
+  to {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes holdZoomFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes holdZoomFadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hold-zoom-overlay,
+  .hold-zoom-media {
+    animation-duration: 0.01ms;
+  }
 }
 
 /* Feed — stream full-width com header do autor ACIMA da foto */
@@ -1249,6 +1344,18 @@ form button[type="submit"] {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Overrides do preview press-and-hold (depois das regras base do feed). */
+.hold-zoom-media .card-media {
+  width: auto;
+  max-width: min(96vw, 720px);
+  max-height: 88dvh;
+  border-radius: var(--radius-md);
+}
+
+.hold-zoom-media .card-placeholder {
+  width: min(92vw, 480px);
 }
 
 .feed-card-footer {
