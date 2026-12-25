@@ -3,12 +3,17 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { defineString } from "firebase-functions/params";
-import { region } from "firebase-functions/v1";
+import { firebaseConfig, region } from "firebase-functions/v1";
 import { onCall } from "firebase-functions/v2/https";
 import { setGlobalOptions } from "firebase-functions/v2/options";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onObjectFinalized } from "firebase-functions/v2/storage";
 import { isAdminEmail, parseAdminEmails } from "./admin-claims";
+import {
+  resolveBackupBucketName,
+  resolveSourceBucketName,
+  syncOriginalsBackup as runOriginalsBackupSync,
+} from "./backup";
 import { saveDerivatives } from "./derived-store";
 import { isOrphaned, ORPHAN_TTL_HOURS, orphanCutoff } from "./orphans";
 import { derivedPaths, parseOriginalPath } from "./paths";
@@ -29,6 +34,13 @@ setGlobalOptions({ region: "us-central1", maxInstances: 10 });
 // `.env.<projectId>` a partir do secret `ADMIN_EMAILS`; o default vazio
 // deixa local/emulator sem admins quando não há .env.local.
 const ADMIN_EMAILS = defineString("ADMIN_EMAILS", { default: "" });
+
+/**
+ * Bucket de backup dos originais (E8b): vazio = nome determinístico
+ * `<projectId>-originals-backup` (staging/produção têm os seus buckets com
+ * esse nome — docs/infra.md). Definir só para apontar outro bucket.
+ */
+const ORIGINALS_BACKUP_BUCKET = defineString("ORIGINALS_BACKUP_BUCKET", { default: "" });
 
 /**
  * A peça que transforma upload em foto visível (E5, AGENTS.md §4): dispara no
@@ -261,6 +273,51 @@ export const markOrphanedUploads = onSchedule(
     if (inBatch > 0) {
       await batch.commit();
     }
+  },
+);
+
+/**
+ * Backup diário dos originais (E8b, AGENTS.md §4): sincroniza `originals/` do
+ * bucket principal para o bucket de backup, incremental e idempotente (cópia
+ * server-side do Storage; ver `backup.ts`). Diária às 03:00 BRT — antes do
+ * scheduled de órfãos (04:00) e fora do pico da festa. 512 MiB/540s: listar e
+ * copiar objetos em lotes, sem download para a memória da function.
+ *
+ * Resumo em `config/backup` (merge) para operação: o doc vive na collection
+ * `config`, admin-only nas rules — cliente nunca lê/escreve. A gravação é
+ * best-effort (falha dela loga, mas não derruba o backup; ver `backup.ts`).
+ */
+export const syncOriginalsBackup = onSchedule(
+  {
+    schedule: "0 3 * * *",
+    timeZone: "America/Sao_Paulo",
+    timeoutSeconds: 540,
+    memory: "512MiB",
+  },
+  async () => {
+    const config = firebaseConfig();
+    const sourceBucketName = resolveSourceBucketName(config);
+    const backupBucketName = resolveBackupBucketName(ORIGINALS_BACKUP_BUCKET.value(), config);
+    const storage = getStorage();
+    await runOriginalsBackupSync({
+      sourceBucket: storage.bucket(sourceBucketName),
+      backupBucket: storage.bucket(backupBucketName),
+      recordSummary: async (summary) => {
+        await getFirestore().doc("config/backup").set(
+          {
+            lastRunAt: FieldValue.serverTimestamp(),
+            sourceBucket: summary.sourceBucket,
+            backupBucket: summary.backupBucket,
+            originalsTotal: summary.originalsTotal,
+            alreadyPresent: summary.alreadyPresent,
+            copied: summary.copied,
+            failed: summary.failed,
+            failures: summary.failures,
+          },
+          { merge: true },
+        );
+      },
+    });
   },
 );
 

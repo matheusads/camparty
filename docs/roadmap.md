@@ -71,9 +71,10 @@ Contexto: casamento em 08/01/2027, betas antes. Cada entrega sai como **PR com p
 
 ## E8 — Hardening pro primeiro beta
 
-**Status: 🟡 em andamento — página de privacidade entregue (24/12); pendentes consent screen em produção e aparelhos reais.**
+**Status: 🟡 em andamento — privacidade e backup entregues em staging (24/12); pendentes consent screen em produção, aparelhos reais e provisionamento de produção.**
 
 - ~~Página de privacidade estática~~ ✅ entregue (24/12): `apps/web/public/privacidade.html` servida em `/privacidade` (rewrite no `firebase.json` + espelho no dev server) com link "Privacidade" na home e no convite/login do evento — pronta para o OAuth consent screen em produção (sair do Testing); **publicação do consent screen no console ainda pendente**.
+- **Backup diário dos originais (E8b): entregue em staging** — scheduled function `syncOriginalsBackup` (diária 03:00 BRT, 540s/512MiB) sincroniza incremental/idempotente `originals/` do bucket principal para `camparty-staging-originals-backup` (versioning ativo no bucket de backup e no bucket principal; uniform access no backup; IAM do SA de runtime). Produção (bucket `camparty-originals-backup`) pendente.
 - Teste em aparelhos reais (um iPhone e um Samsung, como você pediu): login, câmera, HEIC, rede ruim, perda de sessão anônima.
 - Fixes do que o beta revelar.
 
