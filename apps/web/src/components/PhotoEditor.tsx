@@ -1,5 +1,10 @@
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
-import { renderEditedPhoto } from "../camera/editPhoto";
+import {
+  inspectPickedFile,
+  isServerSupportedKind,
+  type PickedFileCheck,
+  renderEditedPhoto,
+} from "../camera/editPhoto";
 import { POLAROID_CENTER_PAN, type PolaroidPan } from "../camera/polaroid";
 import {
   DEFAULT_STICKER_COLOR,
@@ -7,6 +12,7 @@ import {
   STICKER_SIZE_DEFAULT_PERCENT,
 } from "../camera/textSticker";
 import { PRESETS, type PresetId, presetCss } from "../presets";
+import { acceptFile } from "../upload/paths";
 import { BrandMark } from "./BrandMark";
 import { CloseIcon } from "./Icons";
 import { PolaroidFrame } from "./PolaroidFrame";
@@ -51,14 +57,54 @@ export function PhotoEditor({
   const imageRef = useRef<HTMLImageElement | null>(null);
   const [publishing, setPublishing] = useState(false);
 
+  // Falhas do arquivo escolhido, ditas em português em vez do ícone de
+  // imagem quebrada do navegador: formato/tamanho reprovados na entrada,
+  // ou prévia que o aparelho não consegue decodificar (ex.: HEIF em
+  // navegadores sem decoder) — nesse caso a foto ainda pode ser publicada,
+  // porque quem decodifica é o servidor.
+  const [rejectionReason, setRejectionReason] = useState<string | null>(null);
+  const [fileCheck, setFileCheck] = useState<PickedFileCheck | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+
   const normalizedStickerText = normalizeStickerText(stickerText);
   const captionColor = stickerColor === "#ffffff" ? "#14172b" : stickerColor;
+
+  useEffect(() => {
+    const acceptance = acceptFile(file);
+    setRejectionReason(acceptance.ok ? null : acceptance.reason);
+    setPreviewFailed(false);
+    let cancelled = false;
+    void inspectPickedFile(file).then((check) => {
+      if (!cancelled) {
+        setFileCheck(check);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [file]);
+
+  // Prévia falhou, mas os bytes estão legíveis e o servidor sabe decodificar
+  // → dá para publicar o original (sem os efeitos aplicados no cliente).
+  const canPublishWithoutPreview =
+    previewFailed &&
+    fileCheck?.readable === true &&
+    isServerSupportedKind(fileCheck.kind) &&
+    rejectionReason === null;
+  const canPublish =
+    !publishing &&
+    rejectionReason === null &&
+    (previewFailed ? canPublishWithoutPreview : imageSize !== null);
 
   useEffect(() => {
     const url = URL.createObjectURL(file);
     setImageUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
+  const onPreviewError = () => {
+    setPreviewFailed(true);
+  };
 
   // Mesmo arraste do sticker da câmera (frações do frame do editor).
   const onStickerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -111,7 +157,10 @@ export function PhotoEditor({
     try {
       let editedFile = file;
       const image = imageRef.current;
-      if (image !== null && (polaroidOn || normalizedStickerText.length > 0)) {
+      // Sem prévia decodificada não há como aplicar texto/moldura no
+      // cliente: o original vai intacto (o servidor aplica o filme).
+      const canApplyEffects = !previewFailed && image !== null;
+      if (canApplyEffects && (polaroidOn || normalizedStickerText.length > 0)) {
         const blob = await renderEditedPhoto(image, {
           text: normalizedStickerText,
           color: polaroidOn ? captionColor : stickerColor,
@@ -196,7 +245,35 @@ export function PhotoEditor({
           </div>
 
           <div className="camera-frame">
+            {rejectionReason !== null && (
+              <div className="camera-overlay" role="alert">
+                <p className="error">{rejectionReason}</p>
+                <p>Escolha outra foto pela galeria.</p>
+              </div>
+            )}
+            {rejectionReason === null && previewFailed && (
+              <div className="camera-overlay" role="status">
+                {canPublishWithoutPreview ? (
+                  <>
+                    <p>Este aparelho não conseguiu mostrar a prévia desta foto.</p>
+                    <p className="hint">
+                      Sem problema: dá para publicá-la normalmente, só sem texto ou moldura.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="error">Não foi possível abrir esta foto neste aparelho.</p>
+                    <p className="hint">
+                      Escolha de novo pela galeria. Se a foto estiver só na nuvem, baixe-a no
+                      aparelho antes.
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
             {imageUrl !== null &&
+              rejectionReason === null &&
+              !previewFailed &&
               (polaroidOn ? (
                 <PolaroidFrame
                   pan={polaroidPan}
@@ -213,6 +290,7 @@ export function PhotoEditor({
                     src={imageUrl}
                     alt="Foto escolhida da galeria"
                     draggable={false}
+                    onError={onPreviewError}
                     style={{
                       filter: presetCss(presetId),
                       objectPosition: `${polaroidPan.x * 100}% ${polaroidPan.y * 100}%`,
@@ -232,6 +310,7 @@ export function PhotoEditor({
                   src={imageUrl}
                   alt="Foto escolhida da galeria"
                   draggable={false}
+                  onError={onPreviewError}
                   style={{ filter: presetCss(presetId) }}
                   onLoad={(event) =>
                     setImageSize({
@@ -242,7 +321,7 @@ export function PhotoEditor({
                 />
               ))}
 
-            {normalizedStickerText && !polaroidOn && (
+            {normalizedStickerText && !polaroidOn && !previewFailed && rejectionReason === null && (
               <div
                 className="camera-text-sticker"
                 title="Arraste para mover o texto"
@@ -297,7 +376,7 @@ export function PhotoEditor({
           <button
             type="button"
             className="button button-primary"
-            disabled={publishing || imageSize === null}
+            disabled={!canPublish}
             onClick={() => void publish()}
           >
             {publishing ? "Publicando…" : "Publicar foto"}

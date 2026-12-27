@@ -19,6 +19,65 @@ export interface CappedSize {
   height: number;
 }
 
+/** Tipo real do arquivo pela assinatura de bytes (não pelo nome/MIME). */
+export type PickedFileKind = "jpeg" | "png" | "webp" | "heic" | "heif" | "gif" | "unknown";
+
+export interface PickedFileCheck {
+  /** Os bytes estão legíveis no navegador (não vazio, acesso ao arquivo ok). */
+  readable: boolean;
+  size: number;
+  kind: PickedFileKind;
+}
+
+function detectKind(bytes: Uint8Array): PickedFileKind {
+  const text = (start: number, end: number) => String.fromCharCode(...bytes.subarray(start, end));
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "jpeg";
+  }
+  if (text(0, 4) === "\x89PNG") {
+    return "png";
+  }
+  if (text(0, 4) === "RIFF" && text(8, 12) === "WEBP") {
+    return "webp";
+  }
+  if (text(4, 8) === "ftyp") {
+    const brand = text(8, 12);
+    if (brand === "avif") {
+      return "heif";
+    }
+    if (["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"].includes(brand)) {
+      return "heic";
+    }
+  }
+  if (text(0, 4) === "GIF8") {
+    return "gif";
+  }
+  return "unknown";
+}
+
+/**
+ * Confere o arquivo que o usuário escolheu na galeria ANTES de tentar
+ * mostrar/publicar: arquivos de provedores de nuvem podem chegar vazios ou
+ * ilegíveis no navegador (prévia quebrada e upload furado). Lê só o começo
+ * do arquivo — sem carregar a foto inteira na memória.
+ */
+export async function inspectPickedFile(file: Blob): Promise<PickedFileCheck> {
+  try {
+    if (file.size <= 0) {
+      return { readable: false, size: file.size, kind: "unknown" };
+    }
+    const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    return { readable: head.length > 0, size: file.size, kind: detectKind(head) };
+  } catch {
+    return { readable: false, size: file.size, kind: "unknown" };
+  }
+}
+
+/** O servidor decodifica estes formatos (pipeline sharp/libheif). */
+export function isServerSupportedKind(kind: PickedFileKind): boolean {
+  return kind === "jpeg" || kind === "png" || kind === "webp" || kind === "heic" || kind === "heif";
+}
+
 export function capImageSize(
   width: number,
   height: number,

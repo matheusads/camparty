@@ -1197,6 +1197,24 @@ form button[type="submit"] {
   padding: 0.35rem;
 }
 
+/* Placeholder acionável: a imagem falhou ao carregar → tocar tenta de novo */
+button.tile-retry {
+  border: none;
+  font: inherit;
+  cursor: pointer;
+  -webkit-touch-callout: default;
+}
+
+button.tile-retry:focus-visible {
+  outline: 2px solid var(--accent-orange);
+  outline-offset: -2px;
+}
+
+.tile-retry-hint {
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
 /* Press-and-hold: preview quase em tela cheia (zoom-in ao segurar,
    zoom-out ao soltar — durações espelhadas em feed/holdZoom.ts). */
 
