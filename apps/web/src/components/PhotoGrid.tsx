@@ -9,7 +9,7 @@ import {
 import { presetCss } from "../presets";
 import { canReprocessPhoto } from "../reprocess/reprocess";
 import { FeedImage } from "./FeedImage";
-import { CameraIcon } from "./Icons";
+import { CameraIcon, CloseIcon } from "./Icons";
 import { type AlbumReprocessProps, PhotoFilterControl } from "./PhotoFilterControl";
 
 /**
@@ -50,7 +50,6 @@ export function PhotoGrid({
   );
 
   const previewPhotoId = zoomState.phase === "preview" ? zoomState.photoId : null;
-  const previewPointerId = zoomState.phase === "preview" ? zoomState.pointerId : null;
   const isClosing = zoomState.phase === "preview" && zoomState.closing;
 
   // Saída animada (zoom-out) → desmonta ao fim da duração.
@@ -76,8 +75,8 @@ export function PhotoGrid({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && previewPointerId !== null) {
-        dispatchZoom({ type: "release", pointerId: previewPointerId });
+      if (event.key === "Escape") {
+        dispatchZoom({ type: "dismiss" });
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -85,7 +84,43 @@ export function PhotoGrid({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [previewPhotoId, previewPointerId]);
+  }, [previewPhotoId]);
+
+  // Rede contra soltura perdida (visto em Chrome/iOS): enquanto há gesto
+  // ativo, QUALQUER soltura/cancelamento/toque final no documento encerra o
+  // hold — em fase de captura, mesmo que o evento vá para outro elemento ou
+  // que o tile deixe de recebê-lo. O preview nunca fica preso na tela.
+  const gestureActive = zoomState.phase !== "idle";
+  useEffect(() => {
+    if (!gestureActive) {
+      return;
+    }
+    const releaseAny = () => dispatchZoom({ type: "release-any" });
+    const dismiss = () => dispatchZoom({ type: "dismiss" });
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        dismiss();
+      }
+    };
+    window.addEventListener("pointerup", releaseAny, true);
+    window.addEventListener("pointercancel", releaseAny, true);
+    // Fallbacks para motores que perdem o pointerup mas reportam o fim do
+    // toque por touch/click.
+    window.addEventListener("touchend", releaseAny, true);
+    window.addEventListener("touchcancel", releaseAny, true);
+    window.addEventListener("click", releaseAny, true);
+    window.addEventListener("blur", dismiss);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pointerup", releaseAny, true);
+      window.removeEventListener("pointercancel", releaseAny, true);
+      window.removeEventListener("touchend", releaseAny, true);
+      window.removeEventListener("touchcancel", releaseAny, true);
+      window.removeEventListener("click", releaseAny, true);
+      window.removeEventListener("blur", dismiss);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [gestureActive]);
 
   const startHold = (event: ReactPointerEvent<HTMLElement>, photoId: string) => {
     if (event.pointerType === "mouse" && event.button !== 0) {
@@ -95,11 +130,10 @@ export function PhotoGrid({
     if ((event.target as HTMLElement).closest("select") !== null) {
       return;
     }
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // captura indisponível — up/cancel no próprio elemento ainda chegam
-    }
+    // Sem setPointerCapture aqui: no toque a captura já é implícita no
+    // alvo original, e a captura explícita é instável no WebKit/iOS (pode
+    // fazer o pointerup sumir). A rede global acima cobre o mouse fora do
+    // tile e qualquer evento redirecionado.
     dispatchZoom({
       type: "down",
       photoId,
@@ -115,9 +149,11 @@ export function PhotoGrid({
   };
 
   const moveHold = (event: ReactPointerEvent<HTMLElement>) => {
-    if (zoomState.phase === "pending") {
-      dispatchZoom({ type: "move", x: event.clientX, y: event.clientY });
-    }
+    // Sem leitura de estado aqui: o reducer só considera "move" durante o
+    // pending (e devolve o mesmo objeto nas demais fases, sem re-render).
+    // Ler zoomState neste handler usaria um fechamento possivelmente
+    // obsoleto e deixaria passar um arrasto que deveria cancelar o hold.
+    dispatchZoom({ type: "move", x: event.clientX, y: event.clientY });
   };
 
   const endHold = (event: ReactPointerEvent<HTMLElement>) => {
@@ -219,7 +255,24 @@ export function PhotoGrid({
           aria-label={`Foto por ${zoomPhoto.authorName}`}
           onContextMenu={(event) => event.preventDefault()}
           onDragStart={(event) => event.preventDefault()}
+          onPointerDown={(event) => {
+            // Toque em qualquer parte do overlay fecha (além de soltar o
+            // dedo): mesmo se a soltura original se perdeu, nunca há beco.
+            event.stopPropagation();
+            dispatchZoom({ type: "dismiss" });
+          }}
         >
+          <button
+            type="button"
+            className="hold-zoom-close"
+            aria-label="Fechar foto"
+            onClick={(event) => {
+              event.stopPropagation();
+              dispatchZoom({ type: "dismiss" });
+            }}
+          >
+            <CloseIcon size={22} />
+          </button>
           <div className="hold-zoom-media">
             <FeedImage
               photoId={zoomPhoto.photoId}

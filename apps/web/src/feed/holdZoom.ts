@@ -23,6 +23,10 @@ export type HoldZoomEvent =
   | { type: "move"; x: number; y: number }
   | { type: "hold-elapsed" }
   | { type: "release"; pointerId: number }
+  /** Soltura/cancelamento capturado em QUALQUER lugar do documento. */
+  | { type: "release-any" }
+  /** Pedido explícito de fechar (toque no overlay, botão, aba em segundo plano). */
+  | { type: "dismiss" }
   | { type: "closed" };
 
 export const initialHoldZoomState: HoldZoomState = { phase: "idle" };
@@ -67,6 +71,27 @@ export function holdZoomReducer(state: HoldZoomState, event: HoldZoomEvent): Hol
         return { phase: "idle" };
       }
       if (state.phase === "preview" && state.pointerId === event.pointerId) {
+        return { ...state, closing: true };
+      }
+      return state;
+    case "release-any":
+      // Soltura capturada fora do tile (captura de ponteiro perdida, evento
+      // redirecionado, toque final reportado por touch/click): encerra o
+      // gesto em qualquer fase — o preview nunca fica preso.
+      if (state.phase === "pending") {
+        return { phase: "idle" };
+      }
+      if (state.phase === "preview" && !state.closing) {
+        return { ...state, closing: true };
+      }
+      return state;
+    case "dismiss":
+      // Pedido explícito de fechar (toque no overlay, botão, Escape, app em
+      // segundo plano): cancela o gesto pendente e fecha o preview aberto.
+      if (state.phase === "pending") {
+        return { phase: "idle" };
+      }
+      if (state.phase === "preview" && !state.closing) {
         return { ...state, closing: true };
       }
       return state;
