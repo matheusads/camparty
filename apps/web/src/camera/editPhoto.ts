@@ -78,6 +78,54 @@ export function isServerSupportedKind(kind: PickedFileKind): boolean {
   return kind === "jpeg" || kind === "png" || kind === "webp" || kind === "heic" || kind === "heif";
 }
 
+/** Quanto esperar a prévia antes de assumir que o aparelho não vai exibi-la. */
+export const PREVIEW_TIMEOUT_MS = 8000;
+
+export type PreviewNotice =
+  | { kind: "none" }
+  | { kind: "publishable"; title: string; detail: string }
+  | { kind: "blocked"; title: string; detail: string };
+
+/**
+ * O que dizer quando a prévia do editor não apareceu (erro ao decodificar
+ * ou demora além do limite). Arquivo legível em formato que o servidor
+ * decodifica → ainda dá para publicar o original; senão, explicar e pedir
+ * outra foto. Nunca deixar o usuário diante de um ícone quebrado.
+ */
+export function previewNotice(args: {
+  previewUnavailable: boolean;
+  timedOut: boolean;
+  fileCheck: PickedFileCheck | null;
+}): PreviewNotice {
+  if (!args.previewUnavailable) {
+    return { kind: "none" };
+  }
+  const check = args.fileCheck;
+  if (check?.readable === true && isServerSupportedKind(check.kind)) {
+    const detail = "Sem problema: dá para publicá-la normalmente, só sem texto ou moldura.";
+    if (check.kind === "heic" || check.kind === "heif") {
+      return {
+        kind: "publishable",
+        title: "Este aparelho não consegue mostrar esta foto no navegador (formato HEIF).",
+        detail,
+      };
+    }
+    return {
+      kind: "publishable",
+      title: args.timedOut
+        ? "A prévia desta foto está demorando neste aparelho."
+        : "Este aparelho não conseguiu mostrar a prévia desta foto.",
+      detail,
+    };
+  }
+  return {
+    kind: "blocked",
+    title: "Não foi possível abrir esta foto neste aparelho.",
+    detail:
+      "Escolha de novo pela galeria. Se a foto estiver só na nuvem, baixe-a no aparelho antes.",
+  };
+}
+
 export function capImageSize(
   width: number,
   height: number,

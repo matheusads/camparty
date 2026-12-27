@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { capImageSize, inspectPickedFile, isServerSupportedKind } from "./editPhoto";
+import {
+  capImageSize,
+  inspectPickedFile,
+  isServerSupportedKind,
+  PREVIEW_TIMEOUT_MS,
+  previewNotice,
+} from "./editPhoto";
 
 describe("inspectPickedFile — arquivo escolhido na galeria", () => {
   const blob = (bytes: number[]) => new Blob([new Uint8Array(bytes)]);
@@ -33,6 +39,58 @@ describe("inspectPickedFile — arquivo escolhido na galeria", () => {
     expect(isServerSupportedKind("heic")).toBe(true);
     expect(isServerSupportedKind("gif")).toBe(false);
     expect(isServerSupportedKind("unknown")).toBe(false);
+  });
+});
+
+describe("previewNotice — o que dizer quando a prévia do editor não aparece", () => {
+  const jpeg = { readable: true, size: 3000, kind: "jpeg" as const };
+  const heif = { readable: true, size: 3000, kind: "heif" as const };
+
+  it("prévia ok → nenhum aviso", () => {
+    expect(previewNotice({ previewUnavailable: false, timedOut: false, fileCheck: jpeg })).toEqual({
+      kind: "none",
+    });
+  });
+
+  it("erro de prévia com JPEG legível → pode publicar o original", () => {
+    const notice = previewNotice({ previewUnavailable: true, timedOut: false, fileCheck: jpeg });
+    expect(notice.kind).toBe("publishable");
+    if (notice.kind === "publishable") {
+      expect(notice.detail).toContain("public");
+    }
+  });
+
+  it("prévia demorando demais também libera publicar", () => {
+    const notice = previewNotice({ previewUnavailable: true, timedOut: true, fileCheck: jpeg });
+    expect(notice.kind).toBe("publishable");
+    if (notice.kind === "publishable") {
+      expect(notice.title).toContain("demorando");
+    }
+  });
+
+  it("HEIF (câmeras em alta eficiência) tem aviso específico e pode publicar", () => {
+    const notice = previewNotice({ previewUnavailable: true, timedOut: false, fileCheck: heif });
+    expect(notice.kind).toBe("publishable");
+    if (notice.kind === "publishable") {
+      expect(notice.title).toContain("HEIF");
+    }
+  });
+
+  it("arquivo ilegível ou formato desconhecido bloqueia e explica", () => {
+    for (const fileCheck of [
+      { readable: false, size: 0, kind: "unknown" as const },
+      { readable: true, size: 10, kind: "gif" as const },
+      null,
+    ]) {
+      expect(previewNotice({ previewUnavailable: true, timedOut: false, fileCheck }).kind).toBe(
+        "blocked",
+      );
+    }
+  });
+
+  it("tempo de espera da prévia é razoável (nem instantâneo, nem infinito)", () => {
+    expect(PREVIEW_TIMEOUT_MS).toBeGreaterThanOrEqual(5000);
+    expect(PREVIEW_TIMEOUT_MS).toBeLessThanOrEqual(15000);
   });
 });
 

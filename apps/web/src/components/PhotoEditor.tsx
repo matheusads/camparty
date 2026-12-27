@@ -1,8 +1,9 @@
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import {
   inspectPickedFile,
-  isServerSupportedKind,
   type PickedFileCheck,
+  PREVIEW_TIMEOUT_MS,
+  previewNotice,
   renderEditedPhoto,
 } from "../camera/editPhoto";
 import { POLAROID_CENTER_PAN, type PolaroidPan } from "../camera/polaroid";
@@ -65,36 +66,67 @@ export function PhotoEditor({
   const [rejectionReason, setRejectionReason] = useState<string | null>(null);
   const [fileCheck, setFileCheck] = useState<PickedFileCheck | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [previewTimedOut, setPreviewTimedOut] = useState(false);
+  const previewTimer = useRef<number | null>(null);
 
   const normalizedStickerText = normalizeStickerText(stickerText);
   const captionColor = stickerColor === "#ffffff" ? "#14172b" : stickerColor;
+
+  const clearPreviewTimer = () => {
+    if (previewTimer.current !== null) {
+      window.clearTimeout(previewTimer.current);
+      previewTimer.current = null;
+    }
+  };
 
   useEffect(() => {
     const acceptance = acceptFile(file);
     setRejectionReason(acceptance.ok ? null : acceptance.reason);
     setPreviewFailed(false);
+    setPreviewTimedOut(false);
     let cancelled = false;
     void inspectPickedFile(file).then((check) => {
       if (!cancelled) {
         setFileCheck(check);
       }
     });
+    // Prévia que nem falha nem carrega (aparelho lento, decodificação
+    // travada): depois do limite, tratar como prévia indisponível para o
+    // botão de publicar nunca ficar bloqueado sem explicação.
+    if (previewTimer.current !== null) {
+      window.clearTimeout(previewTimer.current);
+    }
+    previewTimer.current = window.setTimeout(() => {
+      previewTimer.current = null;
+      setPreviewTimedOut(true);
+    }, PREVIEW_TIMEOUT_MS);
     return () => {
       cancelled = true;
+      if (previewTimer.current !== null) {
+        window.clearTimeout(previewTimer.current);
+      }
     };
   }, [file]);
 
-  // Prévia falhou, mas os bytes estão legíveis e o servidor sabe decodificar
-  // → dá para publicar o original (sem os efeitos aplicados no cliente).
-  const canPublishWithoutPreview =
-    previewFailed &&
-    fileCheck?.readable === true &&
-    isServerSupportedKind(fileCheck.kind) &&
-    rejectionReason === null;
+  useEffect(
+    () => () => {
+      if (previewTimer.current !== null) {
+        window.clearTimeout(previewTimer.current);
+      }
+    },
+    [],
+  );
+
+  const previewUnavailable = previewFailed || previewTimedOut;
+
+  // Prévia indisponível, mas os bytes estão legíveis e o servidor sabe
+  // decodificar → dá para publicar o original (sem efeitos do cliente).
+  const notice = previewNotice({ previewUnavailable, timedOut: previewTimedOut, fileCheck });
+  const canPublishWithoutPreview = notice.kind === "publishable";
   const canPublish =
     !publishing &&
     rejectionReason === null &&
-    (previewFailed ? canPublishWithoutPreview : imageSize !== null);
+    (previewUnavailable ? canPublishWithoutPreview : imageSize !== null);
 
   useEffect(() => {
     const url = URL.createObjectURL(file);
@@ -103,7 +135,18 @@ export function PhotoEditor({
   }, [file]);
 
   const onPreviewError = () => {
+    clearPreviewTimer();
     setPreviewFailed(true);
+  };
+
+  // A prévia carregou (talvez depois do limite): volta ao fluxo normal.
+  const onPreviewLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    clearPreviewTimer();
+    setPreviewTimedOut(false);
+    setImageSize({
+      width: event.currentTarget.naturalWidth,
+      height: event.currentTarget.naturalHeight,
+    });
   };
 
   // Mesmo arraste do sticker da câmera (frações do frame do editor).
@@ -159,7 +202,7 @@ export function PhotoEditor({
       const image = imageRef.current;
       // Sem prévia decodificada não há como aplicar texto/moldura no
       // cliente: o original vai intacto (o servidor aplica o filme).
-      const canApplyEffects = !previewFailed && image !== null;
+      const canApplyEffects = !previewUnavailable && image !== null;
       if (canApplyEffects && (polaroidOn || normalizedStickerText.length > 0)) {
         const blob = await renderEditedPhoto(image, {
           text: normalizedStickerText,
@@ -251,24 +294,16 @@ export function PhotoEditor({
                 <p>Escolha outra foto pela galeria.</p>
               </div>
             )}
-            {rejectionReason === null && previewFailed && (
+            {notice.kind === "publishable" && (
               <div className="camera-overlay" role="status">
-                {canPublishWithoutPreview ? (
-                  <>
-                    <p>Este aparelho não conseguiu mostrar a prévia desta foto.</p>
-                    <p className="hint">
-                      Sem problema: dá para publicá-la normalmente, só sem texto ou moldura.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="error">Não foi possível abrir esta foto neste aparelho.</p>
-                    <p className="hint">
-                      Escolha de novo pela galeria. Se a foto estiver só na nuvem, baixe-a no
-                      aparelho antes.
-                    </p>
-                  </>
-                )}
+                <p>{notice.title}</p>
+                <p className="hint">{notice.detail}</p>
+              </div>
+            )}
+            {notice.kind === "blocked" && (
+              <div className="camera-overlay" role="alert">
+                <p className="error">{notice.title}</p>
+                <p className="hint">{notice.detail}</p>
               </div>
             )}
             {imageUrl !== null &&
@@ -294,13 +329,9 @@ export function PhotoEditor({
                     style={{
                       filter: presetCss(presetId),
                       objectPosition: `${polaroidPan.x * 100}% ${polaroidPan.y * 100}%`,
+                      visibility: previewTimedOut ? "hidden" : undefined,
                     }}
-                    onLoad={(event) =>
-                      setImageSize({
-                        width: event.currentTarget.naturalWidth,
-                        height: event.currentTarget.naturalHeight,
-                      })
-                    }
+                    onLoad={onPreviewLoad}
                   />
                 </PolaroidFrame>
               ) : (
@@ -311,41 +342,42 @@ export function PhotoEditor({
                   alt="Foto escolhida da galeria"
                   draggable={false}
                   onError={onPreviewError}
-                  style={{ filter: presetCss(presetId) }}
-                  onLoad={(event) =>
-                    setImageSize({
-                      width: event.currentTarget.naturalWidth,
-                      height: event.currentTarget.naturalHeight,
-                    })
-                  }
+                  style={{
+                    filter: presetCss(presetId),
+                    visibility: previewTimedOut ? "hidden" : undefined,
+                  }}
+                  onLoad={onPreviewLoad}
                 />
               ))}
 
-            {normalizedStickerText && !polaroidOn && !previewFailed && rejectionReason === null && (
-              <div
-                className="camera-text-sticker"
-                title="Arraste para mover o texto"
-                style={{
-                  color: stickerColor,
-                  borderColor: stickerColor,
-                  fontSize: `${stickerSize}cqw`,
-                  ...(stickerPos !== null
-                    ? {
-                        left: `${stickerPos.x * 100}%`,
-                        top: `${stickerPos.y * 100}%`,
-                        bottom: "auto",
-                        transform: "translate(-50%, -50%)",
-                      }
-                    : {}),
-                }}
-                onPointerDown={onStickerPointerDown}
-                onPointerMove={onStickerPointerMove}
-                onPointerUp={endStickerDrag}
-                onPointerCancel={endStickerDrag}
-              >
-                {normalizedStickerText}
-              </div>
-            )}
+            {normalizedStickerText &&
+              !polaroidOn &&
+              !previewUnavailable &&
+              rejectionReason === null && (
+                <div
+                  className="camera-text-sticker"
+                  title="Arraste para mover o texto"
+                  style={{
+                    color: stickerColor,
+                    borderColor: stickerColor,
+                    fontSize: `${stickerSize}cqw`,
+                    ...(stickerPos !== null
+                      ? {
+                          left: `${stickerPos.x * 100}%`,
+                          top: `${stickerPos.y * 100}%`,
+                          bottom: "auto",
+                          transform: "translate(-50%, -50%)",
+                        }
+                      : {}),
+                  }}
+                  onPointerDown={onStickerPointerDown}
+                  onPointerMove={onStickerPointerMove}
+                  onPointerUp={endStickerDrag}
+                  onPointerCancel={endStickerDrag}
+                >
+                  {normalizedStickerText}
+                </div>
+              )}
           </div>
         </div>
 
